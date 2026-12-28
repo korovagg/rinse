@@ -3,18 +3,22 @@
 //! The UI process runs non-elevated (`asInvoker`); privileged operations (system and advanced
 //! cleanup categories, changing machine-wide startup entries) are executed by the same executable
 //! started in helper mode (`--helper --pipe …`) through UAC. The app lives in the system tray:
-//! closing the window hides it, and periodic background checks run every few hours. All testable
-//! logic lives in the `rinse-core` crate.
+//! closing the window destroys it so WebView2 is released, and background checks/tray actions keep
+//! working in the lightweight native process. All testable logic lives in the `rinse-core` crate.
 
+mod background;
 pub mod commands;
 mod elevated;
 mod tray;
+mod window;
 
 pub use rinse_core::{
     autostart, categories, clean, clipboard, decode, delete, errors, exclusions, helper,
     hibernation, history, large_files, links, log, model, paths, pattern, process, recycle,
     restore_points, scan, startup, state, windows_old,
 };
+
+use std::sync::atomic::Ordering;
 
 use tauri::Manager;
 
@@ -52,21 +56,45 @@ pub fn run() {
         .manage(AppState::new())
         .manage(tray::BackgroundChecks::default())
         .setup(move |app| {
-            tray::setup(app)?;
+            let prefs = background::load_prefs();
+            {
+                let checks = app.state::<tray::BackgroundChecks>();
+                checks
+                    .enabled
+                    .store(prefs.background_checks, Ordering::SeqCst);
+                checks.interval_secs.store(
+                    background::background_interval_secs(prefs.background_interval_hours),
+                    Ordering::SeqCst,
+                );
+            }
+            tray::setup(app, &prefs.language)?;
+            app.manage(background::BackgroundState::new(prefs.clone()));
             tray::spawn_background_timer(app.handle().clone());
             autostart::refresh_if_enabled();
-            if !start_minimized {
-                if let Some(window) = app.get_webview_window("main") {
-                    let _ = window.show();
-                    let _ = window.set_focus();
-                }
+            if start_minimized {
+                background::spawn_startup_checks(app.handle().clone(), &prefs);
+            } else {
+                window::show_main_window(app.handle());
             }
             Ok(())
         })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
-                let _ = window.hide();
+                let app = window.app_handle();
+                if app.state::<AppState>().is_busy() {
+                    // Never tear down the UI while a scan or a clean job is still using it;
+                    // hide now and let the watcher destroy the window once the work finishes.
+                    let _ = window.hide();
+                    if background::request_deferred_close(
+                        &app.state::<background::BackgroundState>(),
+                    ) {
+                        tauri::async_runtime::spawn(background::destroy_after_busy(app.clone()));
+                    }
+                } else {
+                    background::cancel_deferred_close(&app.state::<background::BackgroundState>());
+                    let _ = window.destroy();
+                }
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -82,13 +110,23 @@ pub fn run() {
             commands::get_history,
             commands::open_data_folder,
             commands::copy_to_clipboard,
-            commands::update_tray_menu,
-            commands::set_tray_tooltip,
-            commands::set_background_checks,
+            commands::sync_background_prefs,
+            commands::set_tray_size,
+            commands::take_pending_check,
+            commands::get_last_scan,
             commands::get_autostart,
             commands::set_autostart,
             commands::open_url
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Rinse");
+        .build(tauri::generate_context!())
+        .expect("error while building Rinse")
+        .run(|_app, event| {
+            if let tauri::RunEvent::ExitRequested { code, api, .. } = event {
+                if code.is_none() {
+                    // Closing the last window only sends Rinse to the tray; it stays alive for
+                    // background checks until the tray "Quit" item asks for an explicit exit.
+                    api.prevent_exit();
+                }
+            }
+        });
 }

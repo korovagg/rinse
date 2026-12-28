@@ -7,16 +7,20 @@ interface ModalProps {
   onClose: () => void;
   children: ReactNode;
   className?: string;
+  /** True while the dialog is playing its exit animation. */
+  closing?: boolean;
 }
 
 /** Shared modal shell: backdrop click, Escape key and a focused close button. */
-export function Modal({ titleId, title, onClose, children, className }: ModalProps) {
+export function Modal({ titleId, title, onClose, children, className, closing = false }: ModalProps) {
   const { t } = useTranslation();
   const closeRef = useRef<HTMLButtonElement>(null);
   const onCloseRef = useRef(onClose);
+  const closingRef = useRef(closing);
 
   useEffect(() => {
     onCloseRef.current = onClose;
+    closingRef.current = closing;
   });
 
   // Focus and the Escape listener are set up once per mount: parent re-renders (log lines,
@@ -24,6 +28,9 @@ export function Modal({ titleId, title, onClose, children, className }: ModalPro
   useEffect(() => {
     closeRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && closingRef.current) {
+        return;
+      }
       if (event.key === "Escape") {
         onCloseRef.current();
       }
@@ -34,9 +41,9 @@ export function Modal({ titleId, title, onClose, children, className }: ModalPro
 
   return (
     <div
-      className="modal-backdrop"
+      className={closing ? "modal-backdrop modal-closing" : "modal-backdrop"}
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) {
+        if (event.target === event.currentTarget && !closing) {
           onClose();
         }
       }}
@@ -60,7 +67,7 @@ export function Modal({ titleId, title, onClose, children, className }: ModalPro
             ✕
           </button>
         </div>
-        {children}
+        <div className="modal-body">{children}</div>
       </div>
     </div>
   );

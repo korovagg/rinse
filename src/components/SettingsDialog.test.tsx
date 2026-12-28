@@ -72,7 +72,7 @@ describe("SettingsDialog", () => {
     const browser = screen.getByRole("checkbox", { name: "Browser caches" });
     expect(browser).toBeDisabled();
 
-    await user.click(screen.getByRole("checkbox", { name: /Clean safe user categories/ }));
+    await user.click(screen.getByRole("switch", { name: /Clean safe user categories/ }));
     expect(props.onAutoCleanChange).toHaveBeenCalledWith(true);
 
     // Re-render with auto-clean enabled and another category set.
@@ -89,6 +89,33 @@ describe("SettingsDialog", () => {
     expect(screen.getByRole("checkbox", { name: /Recycle Bin/ })).not.toBeChecked();
     await user.click(browserEnabled);
     expect(props.onAutoCleanCategoriesChange).toHaveBeenCalledWith(["user_temp"]);
+  });
+
+  it("uses switches for boolean settings and responds to clicks on the visible track", async () => {
+    const user = userEvent.setup();
+    const { props } = renderDialog({
+      autoAppUpdates: true,
+      backgroundChecks: false,
+      autostart: false,
+    });
+
+    const autoUpdates = screen.getByRole("switch", {
+      name: "Check for Rinse updates automatically",
+    });
+    expect(autoUpdates).toHaveAttribute("aria-checked", "true");
+    await user.click(autoUpdates);
+    expect(props.onAutoAppUpdatesChange).toHaveBeenCalledWith(false);
+
+    expect(screen.getByLabelText("Check interval")).toBeDisabled();
+    const background = screen.getByRole("switch", {
+      name: "Check for junk in the background",
+    });
+    const thumb = background.querySelector(".switch-thumb");
+    expect(thumb).not.toBeNull();
+    await user.click(thumb as Element);
+    expect(props.onBackgroundChecksChange).toHaveBeenCalledWith(true);
+
+    expect(screen.getByRole("switch", { name: "Start minimized to the tray" })).toBeDisabled();
   });
 
   it("adds valid exclusions, reports invalid ones and removes existing entries", async () => {

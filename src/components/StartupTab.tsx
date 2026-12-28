@@ -1,4 +1,12 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useState } from "react";
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
 
 import { asAppError } from "../lib/errors";
@@ -27,6 +35,8 @@ interface StartupTabProps {
   busy: boolean;
   /** Reports listing/toggling activity so background jobs stay out of the way. */
   onBusyChange: (busy: boolean) => void;
+  /** Log and diagnostics links rendered in the bottom action bar. */
+  links?: ReactNode;
 }
 
 function entryKey(entry: StartupEntry): string {
@@ -41,7 +51,7 @@ type StartupSortKey = "name" | "location" | "state";
  * for administrator approval through the helper.
  */
 export const StartupTab = forwardRef<StartupHandle, StartupTabProps>(function StartupTab(
-  { busy, onBusyChange },
+  { busy, onBusyChange, links },
   ref,
 ) {
   const { t, i18n } = useTranslation();
@@ -147,7 +157,7 @@ export const StartupTab = forwardRef<StartupHandle, StartupTabProps>(function St
   }, [filtered, sort, t]);
 
   return (
-    <div className="tabpanel">
+    <div className="tabpanel-pane">
       <div className="tabpanel-scroll">
         {error ? (
           <div className="banner banner-bad" role="alert">
@@ -176,6 +186,21 @@ export const StartupTab = forwardRef<StartupHandle, StartupTabProps>(function St
             <div className="large-toolbar">
               <p className="setting-text startup-hint">{t("startup.hint")}</p>
               <div className="search large-search" role="search">
+                <svg
+                  className="search-icon"
+                  viewBox="0 0 24 24"
+                  width="15"
+                  height="15"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <circle cx="11" cy="11" r="7" />
+                  <path d="m20 20-3.5-3.5" />
+                </svg>
                 <input
                   type="search"
                   className="search-input"
@@ -184,6 +209,11 @@ export const StartupTab = forwardRef<StartupHandle, StartupTabProps>(function St
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                 />
+                {!query ? (
+                  <kbd className="search-kbd" aria-hidden="true">
+                    Ctrl+F
+                  </kbd>
+                ) : null}
                 {query ? (
                   <button
                     type="button"
@@ -282,10 +312,13 @@ export const StartupTab = forwardRef<StartupHandle, StartupTabProps>(function St
       </div>
 
       <div className="actionbar">
-        <div className="actionbar-info">
-          {entries !== null ? (
-            <span>{t("startup.countLabel", { count: formatCount(entries.length, locale) })}</span>
-          ) : null}
+        <div className="actionbar-left">
+          <div className="actionbar-info">
+            {entries !== null ? (
+              <span>{t("startup.countLabel", { count: formatCount(entries.length, locale) })}</span>
+            ) : null}
+          </div>
+          {links ? <div className="actionbar-links">{links}</div> : null}
         </div>
         <button
           type="button"

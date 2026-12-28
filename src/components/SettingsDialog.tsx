@@ -10,8 +10,10 @@ import {
   resolveAutoCleanIds,
   type ExclusionCheck,
 } from "../lib/preferences";
+import { usePresence } from "../lib/usePresence";
 import type { ThemeSetting } from "../theme";
 import { Modal } from "./Modal";
+import { Switch } from "./Switch";
 
 interface SettingsDialogProps {
   open: boolean;
@@ -45,7 +47,7 @@ const THEMES: ThemeSetting[] = ["system", "light", "dark"];
 
 type ExclusionReason = Extract<ExclusionCheck, { ok: false }>["reason"];
 
-/** Modal settings dialog: appearance, background checks, scheduled auto-clean, startup and exclusions. */
+/** Modal settings dialog: appearance, updates and startup, scheduled auto-clean and exclusions. */
 export function SettingsDialog({
   open,
   theme,
@@ -76,6 +78,7 @@ export function SettingsDialog({
   const { t } = useTranslation();
   const [pathInput, setPathInput] = useState("");
   const [pathError, setPathError] = useState<ExclusionReason | null>(null);
+  const { mounted, closing } = usePresence(open);
 
   useEffect(() => {
     if (open) {
@@ -84,7 +87,7 @@ export function SettingsDialog({
     }
   }, [open]);
 
-  if (!open) {
+  if (!mounted) {
     return null;
   }
 
@@ -136,98 +139,149 @@ export function SettingsDialog({
   };
 
   return (
-    <Modal titleId="settings-title" title={t("settings.title")} onClose={onClose} className="settings-modal">
-      <section className="setting-group">
-        <div className="setting-label" id="settings-theme-label">
-          {t("settings.theme")}
+    <Modal
+      titleId="settings-title"
+      title={t("settings.title")}
+      onClose={onClose}
+      closing={closing}
+      className="settings-modal"
+    >
+      <section className="settings-card" aria-labelledby="settings-appearance-title">
+        <h3 className="settings-card-title" id="settings-appearance-title">
+          {t("settings.groupAppearance")}
+        </h3>
+        <div className="setting-row">
+          <span className="setting-row-label" id="settings-theme-label">
+            {t("settings.theme")}
+          </span>
+          <div className="segmented" role="radiogroup" aria-labelledby="settings-theme-label">
+            {THEMES.map((value) => (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={theme === value}
+                className={theme === value ? "segment segment-active" : "segment"}
+                onClick={() => onThemeChange(value)}
+              >
+                {themeLabels[value]}
+              </button>
+            ))}
+          </div>
         </div>
-        <div className="segmented" role="radiogroup" aria-labelledby="settings-theme-label">
-          {THEMES.map((value) => (
-            <button
-              key={value}
-              type="button"
-              role="radio"
-              aria-checked={theme === value}
-              className={theme === value ? "segment segment-active" : "segment"}
-              onClick={() => onThemeChange(value)}
-            >
-              {themeLabels[value]}
-            </button>
-          ))}
-        </div>
-      </section>
-
-      <section className="setting-group">
-        <label className="setting-label" htmlFor="settings-language">
-          {t("settings.language")}
-        </label>
-        <select
-          id="settings-language"
-          className="settings-select"
-          value={language}
-          onChange={(event) => onLanguageChange(normalizeLanguageSetting(event.target.value))}
-        >
-          <option value="auto">{t("settings.languageAuto")}</option>
-          {SUPPORTED_LANGUAGES.map((item) => (
-            <option key={item.code} value={item.code}>
-              {item.label}
-            </option>
-          ))}
-        </select>
-      </section>
-
-      <section className="setting-group">
-        <label className="setting-toggle">
-          <input
-            type="checkbox"
-            checked={autoScan}
-            onChange={(event) => onAutoScanChange(event.target.checked)}
-          />
-          <span>{t("settings.autoScan")}</span>
-        </label>
-        <label className="setting-toggle setting-toggle-spaced">
-          <input
-            type="checkbox"
-            checked={backgroundChecks}
-            onChange={(event) => onBackgroundChecksChange(event.target.checked)}
-          />
-          <span>{t("settings.backgroundChecks")}</span>
-        </label>
-        <div className="setting-field setting-sub">
-          <label className="setting-sublabel" htmlFor="settings-background-interval">
-            {t("settings.backgroundInterval")}
+        <div className="setting-row">
+          <label className="setting-row-label" htmlFor="settings-language">
+            {t("settings.language")}
           </label>
           <select
-            id="settings-background-interval"
+            id="settings-language"
             className="settings-select"
-            value={backgroundIntervalHours}
-            disabled={!backgroundChecks}
-            onChange={(event) => onBackgroundIntervalChange(Number(event.target.value))}
+            value={language}
+            onChange={(event) => onLanguageChange(normalizeLanguageSetting(event.target.value))}
           >
-            {BACKGROUND_INTERVAL_OPTIONS.map((hours) => (
-              <option key={hours} value={hours}>
-                {intervalLabels[hours]}
+            <option value="auto">{t("settings.languageAuto")}</option>
+            {SUPPORTED_LANGUAGES.map((item) => (
+              <option key={item.code} value={item.code}>
+                {item.label}
               </option>
             ))}
           </select>
         </div>
       </section>
 
-      <section className="setting-group">
-        <div className="setting-label">{t("settings.autoCleanTitle")}</div>
-        <label className="setting-toggle">
-          <input
-            type="checkbox"
-            checked={autoClean}
-            onChange={(event) => onAutoCleanChange(event.target.checked)}
+      <section className="settings-card" aria-labelledby="settings-updates-title">
+        <h3 className="settings-card-title" id="settings-updates-title">
+          {t("settings.groupUpdates")}
+        </h3>
+        <div className="setting-row">
+          <span className="setting-row-label" id="settings-auto-scan-label">
+            {t("settings.autoScan")}
+          </span>
+          <Switch
+            checked={autoScan}
+            label={t("settings.autoScan")}
+            onChange={onAutoScanChange}
           />
-          <span>{t("settings.autoClean")}</span>
-        </label>
+        </div>
+        <div className="setting-row">
+          <span className="setting-row-label" id="settings-auto-app-updates-label">
+            {t("settings.autoAppUpdates")}
+          </span>
+          <Switch
+            checked={autoAppUpdates}
+            label={t("settings.autoAppUpdates")}
+            onChange={onAutoAppUpdatesChange}
+          />
+        </div>
+        <div className="setting-row">
+          <span className="setting-row-label" id="settings-background-toggle-label">
+            {t("settings.backgroundChecks")}
+          </span>
+          <div className="setting-row-controls">
+            <select
+              id="settings-background-interval"
+              className="settings-select settings-select-sm"
+              aria-label={t("settings.backgroundInterval")}
+              title={t("settings.backgroundInterval")}
+              value={backgroundIntervalHours}
+              disabled={!backgroundChecks}
+              onChange={(event) => onBackgroundIntervalChange(Number(event.target.value))}
+            >
+              {BACKGROUND_INTERVAL_OPTIONS.map((hours) => (
+                <option key={hours} value={hours}>
+                  {intervalLabels[hours]}
+                </option>
+              ))}
+            </select>
+            <Switch
+              checked={backgroundChecks}
+              label={t("settings.backgroundChecks")}
+              onChange={onBackgroundChecksChange}
+            />
+          </div>
+        </div>
+        <div className="setting-row">
+          <span className="setting-row-label" id="settings-autostart-label">
+            {t("settings.autostart")}
+          </span>
+          <Switch
+            checked={autostart}
+            label={t("settings.autostart")}
+            onChange={onAutostartChange}
+          />
+        </div>
+        <div className={`setting-row${autostart ? "" : " setting-row-disabled"}`}>
+          <span className="setting-row-label" id="settings-start-minimized-label">
+            {t("settings.startMinimized")}
+          </span>
+          <Switch
+            checked={startMinimized}
+            disabled={!autostart}
+            label={t("settings.startMinimized")}
+            onChange={onStartMinimizedChange}
+          />
+        </div>
+      </section>
+
+      <section className="settings-card" aria-labelledby="settings-autoclean-title">
+        <h3 className="settings-card-title" id="settings-autoclean-title">
+          {t("settings.groupAutoClean")}
+        </h3>
+        <div className="setting-row">
+          <span className="setting-row-label" id="settings-auto-clean-label">
+            {t("settings.autoClean")}
+          </span>
+          <Switch
+            checked={autoClean}
+            label={t("settings.autoClean")}
+            onChange={onAutoCleanChange}
+          />
+        </div>
         <p className="setting-text setting-hint">{t("settings.autoCleanHint")}</p>
-        <fieldset className="setting-field setting-sub auto-clean-categories" disabled={!autoClean}>
+        <fieldset className="auto-clean-categories" disabled={!autoClean}>
           <legend className="setting-sublabel">{t("settings.autoCleanCategories")}</legend>
           {AUTO_CLEAN_CATEGORY_IDS.map((id) => (
-            <label key={id} className="setting-toggle setting-toggle-spaced">
+            <label key={id} className="setting-check">
               <input
                 type="checkbox"
                 checked={autoCleanCategories.includes(id)}
@@ -244,36 +298,10 @@ export function SettingsDialog({
         </fieldset>
       </section>
 
-      <section className="setting-group">
-        <label className="setting-toggle">
-          <input
-            type="checkbox"
-            checked={autostart}
-            onChange={(event) => onAutostartChange(event.target.checked)}
-          />
-          <span>{t("settings.autostart")}</span>
-        </label>
-        <label className="setting-toggle setting-toggle-spaced">
-          <input
-            type="checkbox"
-            checked={startMinimized}
-            disabled={!autostart}
-            onChange={(event) => onStartMinimizedChange(event.target.checked)}
-          />
-          <span>{t("settings.startMinimized")}</span>
-        </label>
-        <label className="setting-toggle setting-toggle-spaced">
-          <input
-            type="checkbox"
-            checked={autoAppUpdates}
-            onChange={(event) => onAutoAppUpdatesChange(event.target.checked)}
-          />
-          <span>{t("settings.autoAppUpdates")}</span>
-        </label>
-      </section>
-
-      <section className="setting-group">
-        <div className="setting-label">{t("settings.exclusionsTitle")}</div>
+      <section className="settings-card" aria-labelledby="settings-exclusions-title">
+        <h3 className="settings-card-title" id="settings-exclusions-title">
+          {t("settings.groupExclusions")}
+        </h3>
         <p className="setting-text setting-hint">{t("settings.exclusionsHint")}</p>
         {exclusions.length === 0 ? (
           <p className="setting-text">{t("settings.exclusionsEmpty")}</p>

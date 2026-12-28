@@ -1,7 +1,6 @@
 //! Tauri commands: thin adapters over `rinse-core` plus the scan/clean orchestrators.
 
 use std::path::PathBuf;
-use std::sync::atomic::Ordering;
 
 use tauri::{AppHandle, Emitter, State};
 
@@ -13,8 +12,8 @@ use rinse_core::model::*;
 use rinse_core::state::AppState;
 use rinse_core::{clipboard, history, links, paths, scan, startup};
 
+use crate::background::{self, BackgroundPrefs, BackgroundState};
 use crate::elevated;
-use crate::tray::{BackgroundChecks, TrayHandles};
 
 pub const EVENT_SCAN_PROGRESS: &str = "scan-progress";
 pub const EVENT_CLEAN_PROGRESS: &str = "clean-progress";
@@ -58,8 +57,10 @@ impl LargeScanEvents for AppLargeScanEvents {
 pub async fn scan_user_junk(
     app: AppHandle,
     state: State<'_, AppState>,
+    background_state: State<'_, BackgroundState>,
     exclusions: Vec<String>,
 ) -> Result<Vec<CategoryScan>, AppError> {
+    background_state.wait_for_background_tick().await;
     let _guard = state.begin_scan()?;
     tracing::info!("user category scan started");
     let worker = app.clone();
@@ -70,6 +71,7 @@ pub async fn scan_user_junk(
     })
     .await
     .map_err(|err| internal_error("scan task failed", err))?;
+    background_state.set_last_scan(scanned.clone());
     let total_bytes: u64 = scanned.iter().map(|category| category.bytes).sum();
     tracing::info!(
         "user category scan finished: {} category(ies), {total_bytes} byte(s)",
@@ -90,8 +92,10 @@ pub async fn scan_user_junk(
 pub async fn scan_system_junk(
     app: AppHandle,
     state: State<'_, AppState>,
+    background_state: State<'_, BackgroundState>,
     exclusions: Vec<String>,
 ) -> Result<Vec<CategoryScan>, AppError> {
+    background_state.wait_for_background_tick().await;
     let _guard = state.begin_scan()?;
     tracing::info!("system category scan started (elevated helper)");
     let worker = app.clone();
@@ -117,7 +121,7 @@ pub async fn scan_system_junk(
     Ok(scanned)
 }
 
-fn record_clean_history(summary: &CleanSummary, auto: bool) {
+pub fn record_clean_history(summary: &CleanSummary, auto: bool) {
     if summary.freed_bytes == 0
         && summary
             .results
@@ -159,6 +163,7 @@ fn record_clean_history(summary: &CleanSummary, auto: bool) {
 pub async fn clean_junk(
     app: AppHandle,
     state: State<'_, AppState>,
+    background_state: State<'_, BackgroundState>,
     user_ids: Vec<String>,
     system_ids: Vec<String>,
     exclusions: Vec<String>,
@@ -173,6 +178,7 @@ pub async fn clean_junk(
             "auto-clean cannot include system categories",
         ));
     }
+    background_state.wait_for_background_tick().await;
     let _guard = state.begin_job()?;
     tracing::info!(
         "clean started: {} user category(ies), {} system category(ies), auto={auto}",
@@ -249,6 +255,7 @@ pub async fn clean_junk(
     }
 
     record_clean_history(&summary, auto);
+    background_state.apply_clean_to_cache(&summary);
     tracing::info!(
         "clean finished: {} byte(s) freed, {} category result(s)",
         summary.freed_bytes,
@@ -490,60 +497,30 @@ pub async fn copy_to_clipboard(text: String) -> Result<(), AppError> {
         .map_err(|err| internal_error("clipboard task failed", err))?
 }
 
-/// Updates the localized tray menu labels from the frontend.
+/// Persists background-related preferences and UI language from the frontend so tray-only mode
+/// (no WebView window) can run checks, notifications, auto-clean and localized tray labels.
 #[tauri::command]
-pub fn update_tray_menu(
-    handles: State<'_, TrayHandles>,
-    open: String,
-    scan: String,
-    quit: String,
-) -> Result<(), AppError> {
-    handles
-        .open
-        .set_text(open)
-        .map_err(|err| internal_error("cannot update tray menu", err))?;
-    handles
-        .scan
-        .set_text(scan)
-        .map_err(|err| internal_error("cannot update tray menu", err))?;
-    handles
-        .quit
-        .set_text(quit)
-        .map_err(|err| internal_error("cannot update tray menu", err))?;
-    Ok(())
+pub fn sync_background_prefs(app: AppHandle, prefs: BackgroundPrefs) -> Result<(), AppError> {
+    background::apply_synced_prefs(&app, prefs)
 }
 
-/// Sets the tray tooltip (for example "Rinse — found: 1.2 GB").
+/// Updates the tray tooltip from the last scanned byte count and remembers it for language
+/// changes and window-less background ticks.
 #[tauri::command]
-pub fn set_tray_tooltip(app: AppHandle, text: String) -> Result<(), AppError> {
-    if let Some(tray) = app.tray_by_id("main-tray") {
-        tray.set_tooltip(Some(text))
-            .map_err(|err| internal_error("cannot set tray tooltip", err))?;
-    }
-    Ok(())
+pub fn set_tray_size(app: AppHandle, bytes: u64) {
+    background::set_tray_size(&app, bytes);
 }
 
-/// Applies the background check setting and timer interval (hours) from the frontend.
+/// Returns and clears a pending tray "Scan for junk" request made while no window existed.
 #[tauri::command]
-pub fn set_background_checks(
-    state: State<'_, BackgroundChecks>,
-    enabled: bool,
-    interval_hours: u32,
-) {
-    let mut seconds = u64::from(interval_hours.clamp(1, 168)) * 3600;
-    // Development override: shortens the timer so background checks and auto-clean can be
-    // verified without waiting for hours.
-    if let Ok(raw) = std::env::var("RINSE_BACKGROUND_INTERVAL_SECS") {
-        if let Ok(override_secs) = raw.trim().parse::<u64>() {
-            if override_secs >= 5 {
-                tracing::warn!("RINSE_BACKGROUND_INTERVAL_SECS override active: {override_secs}s");
-                seconds = override_secs;
-            }
-        }
-    }
-    state.enabled.store(enabled, Ordering::SeqCst);
-    state.interval_secs.store(seconds, Ordering::SeqCst);
-    state.notify.notify_one();
+pub fn take_pending_check(background_state: State<'_, BackgroundState>) -> bool {
+    background_state.take_pending_check()
+}
+
+/// Returns the last user-level scan result so a recreated window can show results immediately.
+#[tauri::command]
+pub fn get_last_scan(background_state: State<'_, BackgroundState>) -> Option<Vec<CategoryScan>> {
+    background_state.last_scan()
 }
 
 /// Whether Rinse is registered to start at Windows sign-in for this user.

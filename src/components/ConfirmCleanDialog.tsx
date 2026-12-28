@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 
 import { formatBytes, formatCount } from "../lib/format";
 import type { CategoryScan } from "../lib/ipc";
+import { usePresence } from "../lib/usePresence";
 import { Modal } from "./Modal";
 
 interface ConfirmCleanDialogProps {
@@ -16,15 +17,22 @@ interface ConfirmCleanDialogProps {
 export function ConfirmCleanDialog({ open, items, totalBytes, onConfirm, onCancel }: ConfirmCleanDialogProps) {
   const { t, i18n } = useTranslation();
   const locale = i18n.resolvedLanguage ?? i18n.language ?? "en";
+  const { mounted, closing } = usePresence(open && items.length > 0);
 
-  if (!open || items.length === 0) {
+  if (!mounted || items.length === 0) {
     return null;
   }
 
   const advanced = items.filter((item) => item.group === "advanced");
 
   return (
-    <Modal titleId="confirm-clean-title" title={t("clean.confirmTitle")} onClose={onCancel} className="confirm-modal">
+    <Modal
+      titleId="confirm-clean-title"
+      title={t("clean.confirmTitle")}
+      onClose={onCancel}
+      closing={closing}
+      className="confirm-modal"
+    >
       <p className="modal-hint">{t("clean.confirmNote")}</p>
       <ul className="confirm-list">
         {items.map((item) => (

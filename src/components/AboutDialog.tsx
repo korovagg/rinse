@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 
+import { usePresence } from "../lib/usePresence";
 import { LogoMark } from "./LogoMark";
 import { Modal } from "./Modal";
 
@@ -19,13 +20,20 @@ const WEBSITE_URL = "https://korowin.win";
 export function AboutDialog({ open, appVersion, onClose, onOpen }: AboutDialogProps) {
   const { t } = useTranslation();
   const titleId = `about-title-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const { mounted, closing } = usePresence(open);
 
-  if (!open) {
+  if (!mounted) {
     return null;
   }
 
   return (
-    <Modal titleId={titleId} title={t("about.title")} onClose={onClose} className="about-modal">
+    <Modal
+      titleId={titleId}
+      title={t("about.title")}
+      onClose={onClose}
+      closing={closing}
+      className="about-modal"
+    >
       <div className="about-header">
         <div className="about-logo" aria-hidden="true">
           <LogoMark width={36} height={32} />

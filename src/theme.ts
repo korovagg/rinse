@@ -49,6 +49,22 @@ function applyResolved(setting: ThemeSetting): ResolvedTheme {
   return resolved;
 }
 
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+function canAnimateTheme(): boolean {
+  return (
+    typeof document !== "undefined" &&
+    typeof document.startViewTransition === "function" &&
+    !prefersReducedMotion()
+  );
+}
+
 let systemListenerInstalled = false;
 
 function ensureSystemListener(): void {
@@ -74,7 +90,7 @@ function ensureSystemListener(): void {
  * Applies a theme setting, remembers it and returns the resolved theme.
  * "system" follows the Windows app light/dark setting and keeps following it live.
  */
-export function applyThemeSetting(setting: ThemeSetting): ResolvedTheme {
+export function applyThemeSetting(setting: ThemeSetting, animate = false): ResolvedTheme {
   const normalized = normalizeThemeSetting(setting);
   try {
     localStorage.setItem(THEME_STORAGE_KEY, normalized);
@@ -82,6 +98,13 @@ export function applyThemeSetting(setting: ThemeSetting): ResolvedTheme {
     // Ignore storage errors: the theme still changes for this session.
   }
   ensureSystemListener();
+  if (animate && canAnimateTheme()) {
+    // Progressive enhancement: cross-fade the whole window between palettes.
+    document.startViewTransition(() => {
+      applyResolved(normalized);
+    });
+    return resolveTheme(normalized, systemPrefersDark());
+  }
   return applyResolved(normalized);
 }
 

@@ -17,6 +17,7 @@
     "deleteSelected": "Move to Recycle Bin ({{count}})",
     "deleting": "Moving…",
     "cancel": "Cancel",
+    "diagnostics": "Diagnostics",
     "dismiss": "Dismiss",
     "close": "Close",
     "later": "Later",
@@ -232,6 +233,7 @@
     "whatsNewTitle": "What's new in Rinse {{version}}"
   },
   "log": {
+    "title": "Log",
     "show": "Show log",
     "hide": "Hide log",
     "empty": "Nothing logged yet.",
@@ -260,6 +262,10 @@
   "settings": {
     "open": "Settings",
     "title": "Settings",
+    "groupAppearance": "Appearance",
+    "groupUpdates": "Updates and startup",
+    "groupAutoClean": "Auto-clean",
+    "groupExclusions": "Exclusions",
     "theme": "Theme",
     "themeSystem": "System",
     "themeLight": "Light",

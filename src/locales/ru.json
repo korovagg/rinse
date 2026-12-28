@@ -17,6 +17,7 @@
     "deleteSelected": "В корзину ({{count}})",
     "deleting": "Переносим…",
     "cancel": "Отмена",
+    "diagnostics": "Диагностика",
     "dismiss": "Закрыть",
     "close": "Закрыть",
     "later": "Позже",
@@ -232,6 +233,7 @@
     "whatsNewTitle": "Что нового в Rinse {{version}}"
   },
   "log": {
+    "title": "Журнал",
     "show": "Показать журнал",
     "hide": "Скрыть журнал",
     "empty": "Журнал пуст.",
@@ -260,6 +262,10 @@
   "settings": {
     "open": "Настройки",
     "title": "Настройки",
+    "groupAppearance": "Внешний вид",
+    "groupUpdates": "Обновления и запуск",
+    "groupAutoClean": "Автоочистка",
+    "groupExclusions": "Исключения",
     "theme": "Тема",
     "themeSystem": "Системная",
     "themeLight": "Светлая",

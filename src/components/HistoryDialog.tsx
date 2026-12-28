@@ -6,6 +6,7 @@ import { Modal } from "./Modal";
 import { asAppError } from "../lib/errors";
 import { formatBytes, formatCount, formatTimestamp } from "../lib/format";
 import { getHistory, type AppError, type HistoryEntry } from "../lib/ipc";
+import { usePresence } from "../lib/usePresence";
 
 interface HistoryDialogProps {
   open: boolean;
@@ -18,6 +19,7 @@ export function HistoryDialog({ open, onClose }: HistoryDialogProps) {
   const locale = i18n.resolvedLanguage ?? i18n.language ?? "en";
   const [entries, setEntries] = useState<HistoryEntry[] | null>(null);
   const [error, setError] = useState<AppError | null>(null);
+  const { mounted, closing } = usePresence(open);
 
   const refresh = useCallback(async () => {
     try {
@@ -37,12 +39,18 @@ export function HistoryDialog({ open, onClose }: HistoryDialogProps) {
     void refresh();
   }, [open, refresh]);
 
-  if (!open) {
+  if (!mounted) {
     return null;
   }
 
   return (
-    <Modal titleId="history-title" title={t("history.title")} onClose={onClose} className="history-modal">
+    <Modal
+      titleId="history-title"
+      title={t("history.title")}
+      onClose={onClose}
+      closing={closing}
+      className="history-modal"
+    >
       {error ? (
         <div className="modal-error">
           <ErrorText error={error} showDetail />

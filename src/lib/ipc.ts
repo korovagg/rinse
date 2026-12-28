@@ -211,20 +211,31 @@ export function openUrl(url: string): Promise<void> {
   return invoke<void>("open_url", { url });
 }
 
-export function updateTrayMenu(labels: {
-  open: string;
-  scan: string;
-  quit: string;
-}): Promise<void> {
-  return invoke<void>("update_tray_menu", labels);
+export interface BackgroundPrefsPayload {
+  language: string;
+  autoScan: boolean;
+  autoAppUpdates: boolean;
+  backgroundChecks: boolean;
+  backgroundIntervalHours: number;
+  autoClean: boolean;
+  autoCleanCategories: string[];
+  exclusions: string[];
 }
 
-export function setTrayTooltip(text: string): Promise<void> {
-  return invoke<void>("set_tray_tooltip", { text });
+export function syncBackgroundPrefs(prefs: BackgroundPrefsPayload): Promise<void> {
+  return invoke<void>("sync_background_prefs", { prefs });
 }
 
-export function setBackgroundChecks(enabled: boolean, intervalHours: number): Promise<void> {
-  return invoke<void>("set_background_checks", { enabled, intervalHours });
+export function setTraySize(bytes: number): Promise<void> {
+  return invoke<void>("set_tray_size", { bytes });
+}
+
+export function takePendingCheck(): Promise<boolean> {
+  return invoke<boolean>("take_pending_check");
+}
+
+export function getLastScan(): Promise<CategoryScan[] | null> {
+  return invoke<CategoryScan[] | null>("get_last_scan");
 }
 
 export function getAutostart(): Promise<boolean> {

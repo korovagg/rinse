@@ -112,6 +112,11 @@ impl AppState {
             None => false,
         }
     }
+
+    /// True while a scan (including a large-file scan) or a clean job is running.
+    pub fn is_busy(&self) -> bool {
+        self.scanning.load(Ordering::SeqCst) || self.job_running.load(Ordering::SeqCst)
+    }
 }
 
 #[cfg(test)]
@@ -144,6 +149,27 @@ mod tests {
         drop(job);
 
         assert!(state.begin_scan().is_ok());
+    }
+
+    #[test]
+    fn is_busy_covers_scan_job_and_large_scan() {
+        let state = AppState::new();
+        assert!(!state.is_busy());
+
+        let scan = state.begin_scan().expect("scan");
+        assert!(state.is_busy());
+        drop(scan);
+        assert!(!state.is_busy());
+
+        let job = state.begin_job().expect("job");
+        assert!(state.is_busy());
+        drop(job);
+        assert!(!state.is_busy());
+
+        let large = state.begin_large_scan().expect("large scan");
+        assert!(state.is_busy());
+        drop(large);
+        assert!(!state.is_busy());
     }
 
     #[test]

@@ -1,8 +1,10 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
 import type { AppError } from "../lib/ipc";
+import { usePresence } from "../lib/usePresence";
+import { Modal } from "./Modal";
 
 interface ErrorTextProps {
   error: AppError;
@@ -16,25 +18,10 @@ export function ErrorText({ error, extraParams, showDetail = false }: ErrorTextP
   const { t } = useTranslation();
   const [detailsOpen, setDetailsOpen] = useState(false);
   const detailsButtonRef = useRef<HTMLButtonElement>(null);
-  const closeRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
+  const { mounted, closing } = usePresence(detailsOpen && Boolean(error.detail));
   const params = { ...(extraParams ?? {}), ...(error.params ?? {}) };
   const message = t(`errors.${error.code}`, { ...params, defaultValue: t("errors.internal") });
-
-  useEffect(() => {
-    if (!detailsOpen) {
-      return;
-    }
-    closeRef.current?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setDetailsOpen(false);
-        detailsButtonRef.current?.focus();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [detailsOpen]);
 
   const closeDetails = () => {
     setDetailsOpen(false);
@@ -57,38 +44,17 @@ export function ErrorText({ error, extraParams, showDetail = false }: ErrorTextP
           </button>
         </>
       ) : null}
-      {detailsOpen && error.detail
+      {mounted && error.detail
         ? createPortal(
-            <div
-              className="modal-backdrop"
-              onMouseDown={(event) => {
-                if (event.target === event.currentTarget) {
-                  closeDetails();
-                }
-              }}
+            <Modal
+              titleId={titleId}
+              title={t("errors.detailsTitle")}
+              onClose={closeDetails}
+              closing={closing}
+              className="error-details-modal"
             >
-              <div
-                className="modal error-details-modal"
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby={titleId}
-              >
-                <div className="modal-head">
-                  <h2 id={titleId}>{t("errors.detailsTitle")}</h2>
-                  <button
-                    ref={closeRef}
-                    type="button"
-                    className="modal-close"
-                    onClick={closeDetails}
-                    aria-label={t("actions.close")}
-                    title={t("actions.close")}
-                  >
-                    ✕
-                  </button>
-                </div>
-                <pre className="error-details-text">{error.detail}</pre>
-              </div>
-            </div>,
+              <pre className="error-details-text">{error.detail}</pre>
+            </Modal>,
             document.body,
           )
         : null}

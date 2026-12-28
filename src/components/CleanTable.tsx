@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { isSelectable } from "../lib/clean";
@@ -44,11 +44,23 @@ interface SectionHeaderProps {
   scans: CategoryScan[];
   selected: Set<string>;
   disabled: boolean;
+  open: boolean;
+  onToggle: () => void;
   onToggleMany: (ids: string[], checked: boolean) => void;
   action?: ReactNode;
 }
 
-function SectionHeader({ label, hint, scans, selected, disabled, onToggleMany, action }: SectionHeaderProps) {
+function SectionHeader({
+  label,
+  hint,
+  scans,
+  selected,
+  disabled,
+  open,
+  onToggle,
+  onToggleMany,
+  action,
+}: SectionHeaderProps) {
   const { t } = useTranslation();
   const selectable = scans.filter(isSelectable).map((scan) => scan.id);
   const selectedCount = selectable.filter((id) => selected.has(id)).length;
@@ -60,7 +72,7 @@ function SectionHeader({ label, hint, scans, selected, disabled, onToggleMany, a
         <SelectAllCheckbox
           checked={all}
           indeterminate={some}
-          disabled={disabled || selectable.length === 0}
+          disabled={disabled || !open || selectable.length === 0}
           label={t("clean.selectAll", { section: label })}
           onChange={(next) => onToggleMany(selectable, next)}
         />
@@ -68,7 +80,20 @@ function SectionHeader({ label, hint, scans, selected, disabled, onToggleMany, a
       <td colSpan={3}>
         <div className="section-head">
           <span className="section-head-text">
-            <span className="section-title">{label}</span>
+            <button
+              type="button"
+              className="section-toggle"
+              aria-expanded={open}
+              onClick={onToggle}
+            >
+              <span
+                className={open ? "section-chevron section-chevron-open" : "section-chevron"}
+                aria-hidden="true"
+              >
+                ▸
+              </span>
+              <span className="section-title">{label}</span>
+            </button>
             {hint ? <span className="section-hint">{hint}</span> : null}
           </span>
           {action ? <span className="section-action">{action}</span> : null}
@@ -148,12 +173,26 @@ function CategoryRow({ scan, selected, rowState, scanning, busy, onToggle }: Cat
   }
 
   const classes = ["row"];
+  if (selectable) {
+    classes.push("row-selectable");
+  }
   if (checked) {
     classes.push("row-selected");
   }
   if (!selectable && !result && !error) {
     classes.push("row-current");
   }
+  const statusKey = scanning
+    ? "scanning"
+    : phase === "queued"
+      ? "queued"
+      : phase === "cleaning"
+        ? "cleaning"
+        : result
+          ? `${result.status}:${result.freedBytes}`
+          : error
+            ? "error"
+            : "none";
 
   return (
     <tr className={classes.join(" ")}>
@@ -184,7 +223,11 @@ function CategoryRow({ scan, selected, rowState, scanning, busy, onToggle }: Cat
           <div className="cell-sub">{t("clean.filesLabel", { count: formatCount(scan.files, locale) })}</div>
         ) : null}
       </td>
-      <td className="col-clean-status">{status}</td>
+      <td className="col-clean-status">
+        <div className="status-slot" key={statusKey}>
+          {status}
+        </div>
+      </td>
     </tr>
   );
 }
@@ -207,6 +250,13 @@ export function CleanTable({
   onScanSystem,
 }: CleanTableProps) {
   const { t } = useTranslation();
+  const [openSections, setOpenSections] = useState<Record<CategoryGroup, boolean>>({
+    user: true,
+    system: true,
+    advanced: true,
+  });
+  const toggleSection = (group: CategoryGroup) =>
+    setOpenSections((previous) => ({ ...previous, [group]: !previous[group] }));
 
   const renderGroup = (group: CategoryGroup) =>
     (systemScans ?? [])
@@ -247,19 +297,23 @@ export function CleanTable({
                 scans={userScans}
                 selected={selected}
                 disabled={busy}
+                open={openSections.user}
+                onToggle={() => toggleSection("user")}
                 onToggleMany={onToggleMany}
               />
-              {userScans.map((scan) => (
-                <CategoryRow
-                  key={scan.id}
-                  scan={scan}
-                  selected={selected.has(scan.id)}
-                  rowState={rowStates[scan.id]}
-                  scanning={scanningCategories.includes(scan.id)}
-                  busy={busy}
-                  onToggle={onToggle}
-                />
-              ))}
+              {openSections.user
+                ? userScans.map((scan) => (
+                    <CategoryRow
+                      key={scan.id}
+                      scan={scan}
+                      selected={selected.has(scan.id)}
+                      rowState={rowStates[scan.id]}
+                      scanning={scanningCategories.includes(scan.id)}
+                      busy={busy}
+                      onToggle={onToggle}
+                    />
+                  ))
+                : null}
             </>
           ) : null}
 
@@ -294,6 +348,8 @@ export function CleanTable({
                     scans={systemGroup}
                     selected={selected}
                     disabled={busy}
+                    open={openSections.system}
+                    onToggle={() => toggleSection("system")}
                     onToggleMany={onToggleMany}
                     action={
                       <button
@@ -306,7 +362,7 @@ export function CleanTable({
                       </button>
                     }
                   />
-                  {renderGroup("system")}
+                  {openSections.system ? renderGroup("system") : null}
                 </>
               ) : null}
               {advancedGroup.length > 0 ? (
@@ -317,9 +373,11 @@ export function CleanTable({
                     scans={advancedGroup}
                     selected={selected}
                     disabled={busy}
+                    open={openSections.advanced}
+                    onToggle={() => toggleSection("advanced")}
                     onToggleMany={onToggleMany}
                   />
-                  {renderGroup("advanced")}
+                  {openSections.advanced ? renderGroup("advanced") : null}
                 </>
               ) : null}
             </>

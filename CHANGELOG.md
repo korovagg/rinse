@@ -4,6 +4,27 @@ All notable changes to Rinse are documented in this file. The format follows [Ke
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-28
+
+### Added
+
+- Ported the Drivyn 0.5.0 visual redesign to Rinse: updated light and dark palettes, layered glass surfaces, pill tabs with a sliding indicator and animated counter, redesigned search fields with a `Ctrl+F` shortcut badge and Russian-layout-safe handler, refreshed tables with hover accents, row reveal, collapsible sections, status pills and shimmer progress bars, a unified glass bottom panel with a slide-in log drawer, grouped settings cards with springy switches, segmented theme control and inline interval selector, animated modal enter/exit with a fixed header and scrollable body, and floating auto-hiding toasts for transient successes (cleanup, diagnostics copy, up-to-date check, large-file moves).
+- Sorting in the Largest files (file, size, modified) and Startup (name, location, state) tables by clicking column headers.
+- Motion polish across banners, rows, tabs, toggles, settings cards, log lines, toasts and theme switching (View Transitions API cross-fade); all animation is disabled or shortened for users with the reduced-motion preference.
+
+### Fixed
+
+- "Show in Explorer" in Largest files now opens the file's folder and selects the file instead of opening Documents.
+- The search magnifier no longer spins during a large-file scan; the button shows a plain spinner instead.
+- Spacing before the System/Advanced badge in the clean confirmation dialog, and the Largest files empty state now uses the folder-search icon.
+
+### Changed
+
+- Rinse now destroys the WebView2 window when closed to the tray and recreates it on demand, so only the lightweight native process stays in the background; periodic user-level scans, scheduled auto-clean, app update checks, tray tooltip, tray labels and notifications run in Rust without a window, and the last scan result is cached so the reopened window shows results immediately (with a pending tray "Scan for junk" request handled on window mount).
+- Background preferences (language, auto-scan, auto-updates, background checks and interval, auto-clean and categories, exclusions) are persisted in `background.json` for tray-only sessions, created with user-write permissions by the installer and removed on uninstall.
+- Closing the window during a scan or clean job hides it first and destroys the WebView2 window as soon as the work finishes; reopening from the tray or single-instance cancels the deferred close.
+- Settings boolean options now use switches (`role="switch"`) instead of checkboxes; auto-clean categories remain checkboxes.
+
 ## [0.1.0] - 2026-12-28
 
 ### Added

@@ -23,10 +23,10 @@
 - **Exclusions** — folders you add in Settings are never scanned, measured or cleaned.
 - **Largest files** — searches all fixed drives for files at or above a chosen size (50 MB, 100 MB, 500 MB or 1 GB), shows the 500 largest and moves the selected ones to the Recycle Bin. A parallel directory walk reads names, sizes and dates straight from the directory listing without opening files, so a couple of million files are scanned in seconds and no administrator rights are needed. Windows, Program Files, ProgramData, system files and excluded folders are never offered.
 - **Startup** — lists registry `Run` entries and both Startup folders with their enabled state. Switches write the same `StartupApproved` value Task Manager writes; entries are never deleted. User entries change directly, machine-wide entries go through the elevated helper.
-- **Background work** — opening Rinse scans user-level categories (can be turned off); background checks every 1/3/6/12/24 hours measure user-level categories without UAC and notify you when junk is found. Scheduled auto-clean (off by default) cleans only the safe user-level categories you pick — never system or advanced categories, and the Recycle Bin is off by default there.
+- **Background work** - closing the window to the tray destroys the WebView2 window and releases its memory; Rinse keeps running as a small native process for tray actions, background checks every 1/3/6/12/24 hours, notifications and scheduled auto-clean (off by default, only the safe user-level categories you pick - never system or advanced, and the Recycle Bin is off by default there). Opening the window recreates it instantly with the last cached scan.
 - **History, logs and diagnostics** — every clean run is recorded locally (`history.json`, last 200 runs); the log drawer shows the current session and copies diagnostics for a bug report.
 - **Settings** — theme (System / Light / Dark), language (Auto / English / Русский), startup scan, background checks and interval, scheduled auto-clean, autostart/start minimized, automatic Rinse update checks, excluded folders.
-- **Tray** — closing the window hides Rinse to the notification area; the tray menu opens the window, starts a scan or quits.
+- **Tray** - closing the window closes it to the notification area; the tray menu opens the window, starts a scan or quits.
 - **Privacy** — no telemetry, analytics, crash reporting or accounts.
 
 ## Download
@@ -81,8 +81,9 @@ Rinse keeps its data next to `rinse.exe` (for the installer: `C:\Program Files\R
 
 - `logs\rinse.log` — log (rotated to `rinse.log.1` at 5 MB); this folder is writable by all users so the non-elevated UI can write its log.
 - `history.json` — local cleanup history (last 200 runs), written by the non-elevated UI.
+- `background.json` — background preferences (language, auto-scan, background checks, auto-clean, exclusions) so tray-only mode works before the first window is opened.
 
-Settings live in the WebView's local storage (`rinse.*` keys). Nothing is written to `%ProgramData%` or the registry, except the optional autostart entry (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, value `Rinse`) and the startup switches you change yourself.
+Settings live in the WebView's local storage (`rinse.*` keys) and are synced to `background.json`. Nothing is written to `%ProgramData%` or the registry, except the optional autostart entry (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, value `Rinse`) and the startup switches you change yourself.
 
 ## Privacy and network endpoints
 
@@ -162,7 +163,7 @@ pnpm tauri build
 
 Useful environment variables for development:
 
-- `RINSE_DATA_DIR` — override the data root (logs, history); by default they live in the folder that contains the executable.
+- `RINSE_DATA_DIR` — override the data root (logs, history, background preferences); by default they live in the folder that contains the executable.
 - `RINSE_BACKGROUND_INTERVAL_SECS` — development only: shortens the background check timer (seconds, at least 5) so background checks and scheduled auto-clean can be verified without waiting for hours.
 - `RUST_LOG` — log filter (default `info`).
 

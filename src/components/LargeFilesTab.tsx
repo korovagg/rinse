@@ -4,7 +4,9 @@ import {
   useEffect,
   useImperativeHandle,
   useMemo,
+  useRef,
   useState,
+  type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -31,11 +33,13 @@ import {
 import { LARGE_THRESHOLD_OPTIONS } from "../lib/preferences";
 import { matchesQuery } from "../lib/search";
 import { applyDirection, compareText, nextSort, type SortState } from "../lib/sort";
+import { usePresence } from "../lib/usePresence";
 import { DismissButton } from "./DismissButton";
 import { ErrorText } from "./ErrorText";
 import { Modal } from "./Modal";
 import { SelectAllCheckbox } from "./SelectAllCheckbox";
 import { SortHeader } from "./SortHeader";
+import { Toasts, type ToastMessage, type ToastTone } from "./Toasts";
 
 export interface LargeFilesHandle {
   /** Starts a new scan (used by the header's primary button). */
@@ -50,6 +54,10 @@ interface LargeFilesTabProps {
   onThresholdChange: (mb: number) => void;
   /** Reports whether this tab is scanning or moving files so background jobs stay out of the way. */
   onBusyChange: (busy: boolean, scanning: boolean) => void;
+  /** Log and diagnostics links rendered in the bottom action bar. */
+  links?: ReactNode;
+  /** Optional app-level toast sink; when omitted the tab shows its own toast. */
+  onToast?: (tone: ToastTone, lines: string[]) => void;
 }
 
 type Phase = "idle" | "scanning" | "results";
@@ -81,6 +89,27 @@ function FolderIcon() {
   );
 }
 
+function LargeFilesSearchIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="22"
+      height="22"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v3" />
+      <path d="M3 7v10a2 2 0 0 0 2 2h7" />
+      <circle cx="16.5" cy="16.5" r="3.5" />
+      <path d="m19.1 19.1 2.2 2.2" />
+    </svg>
+  );
+}
+
 interface ConfirmDeleteDialogProps {
   open: boolean;
   files: LargeFile[];
@@ -92,15 +121,22 @@ interface ConfirmDeleteDialogProps {
 function ConfirmDeleteDialog({ open, files, totalBytes, onConfirm, onCancel }: ConfirmDeleteDialogProps) {
   const { t, i18n } = useTranslation();
   const locale = i18n.resolvedLanguage ?? i18n.language ?? "en";
+  const { mounted, closing } = usePresence(open && files.length > 0);
 
-  if (!open || files.length === 0) {
+  if (!mounted || files.length === 0) {
     return null;
   }
 
   return (
-    <Modal titleId="confirm-delete-title" title={t("large.deleteTitle")} onClose={onCancel} className="confirm-modal">
+    <Modal
+      titleId="confirm-delete-title"
+      title={t("large.deleteTitle")}
+      onClose={onCancel}
+      closing={closing}
+      className="confirm-modal"
+    >
       <p className="modal-hint">{t("large.deleteNote")}</p>
-      <ul className="confirm-list confirm-list-scroll">
+      <ul className="confirm-list">
         {files.map((file) => (
           <li key={file.path} className="confirm-row">
             <span className="confirm-name confirm-path" title={file.path}>
@@ -131,7 +167,7 @@ function ConfirmDeleteDialog({ open, files, totalBytes, onConfirm, onCancel }: C
  * the selected ones to the Recycle Bin.
  */
 export const LargeFilesTab = forwardRef<LargeFilesHandle, LargeFilesTabProps>(function LargeFilesTab(
-  { thresholdMb, exclusions, busy, onThresholdChange, onBusyChange },
+  { thresholdMb, exclusions, busy, onThresholdChange, onBusyChange, links, onToast },
   ref,
 ) {
   const { t, i18n } = useTranslation();
@@ -147,10 +183,16 @@ export const LargeFilesTab = forwardRef<LargeFilesHandle, LargeFilesTabProps>(fu
   const [deleting, setDeleting] = useState(false);
   const [deleteSummary, setDeleteSummary] = useState<LargeDeleteSummary | null>(null);
   const [actionError, setActionError] = useState<AppError | null>(null);
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const toastSeqRef = useRef(0);
   const [sort, setSort] = useState<SortState<LargeSortKey> | null>({
     key: "size",
     direction: "desc",
   });
+
+  const dismissToast = useCallback((id: number) => {
+    setToasts((previous) => previous.filter((toast) => toast.id !== id));
+  }, []);
 
   const onSort = useCallback((key: LargeSortKey) => {
     setSort((current) => nextSort(current, key, key === "name" ? "asc" : "desc"));
@@ -321,7 +363,24 @@ export const LargeFilesTab = forwardRef<LargeFilesHandle, LargeFilesTabProps>(fu
         selectedFiles.map((file) => file.path),
         exclusions,
       );
-      setDeleteSummary(summary);
+      if (summary.failed.length === 0) {
+        // Successful moves are transient: show a floating toast instead of a permanent banner.
+        setDeleteSummary(null);
+        if (summary.moved.length > 0) {
+          const line = t("large.movedBanner", {
+            count: formatCount(summary.moved.length, locale),
+            size: formatBytes(summary.movedBytes, locale),
+          });
+          if (onToast) {
+            onToast("ok", [line]);
+          } else {
+            const id = ++toastSeqRef.current;
+            setToasts((previous) => [...previous.slice(-2), { id, tone: "ok", lines: [line] }]);
+          }
+        }
+      } else {
+        setDeleteSummary(summary);
+      }
       // The backend reports the verified canonical path, which can differ from the scanned path
       // in letter case: match moved files case-insensitively.
       const movedKeys = new Set(summary.moved.map((file) => file.path.toLowerCase()));
@@ -349,7 +408,7 @@ export const LargeFilesTab = forwardRef<LargeFilesHandle, LargeFilesTabProps>(fu
     } finally {
       setDeleting(false);
     }
-  }, [deleting, selectedFiles, exclusions]);
+  }, [deleting, selectedFiles, exclusions, locale, t, onToast]);
 
   const showInExplorer = useCallback((path: string) => {
     void revealPath(path).catch((error) => setActionError(asAppError(error)));
@@ -358,7 +417,7 @@ export const LargeFilesTab = forwardRef<LargeFilesHandle, LargeFilesTabProps>(fu
   const showToolbar = phase !== "scanning";
 
   return (
-    <div className="tabpanel">
+    <div className="tabpanel-pane">
       <div className="tabpanel-scroll">
         {scanError ? (
           <div className="banner banner-bad" role="alert">
@@ -410,7 +469,7 @@ export const LargeFilesTab = forwardRef<LargeFilesHandle, LargeFilesTabProps>(fu
         {phase === "idle" && !result ? (
           <div className="state-card">
             <div className="state-icon" aria-hidden="true">
-              ▤
+              <LargeFilesSearchIcon />
             </div>
             <div className="state-title">{t("large.emptyTitle")}</div>
             <p className="state-hint">{t("large.emptyHint")}</p>
@@ -473,6 +532,21 @@ export const LargeFilesTab = forwardRef<LargeFilesHandle, LargeFilesTabProps>(fu
                   ) : null}
                 </div>
                 <div className="search large-search" role="search">
+                  <svg
+                    className="search-icon"
+                    viewBox="0 0 24 24"
+                    width="15"
+                    height="15"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <circle cx="11" cy="11" r="7" />
+                    <path d="m20 20-3.5-3.5" />
+                  </svg>
                   <input
                     type="search"
                     className="search-input"
@@ -481,6 +555,11 @@ export const LargeFilesTab = forwardRef<LargeFilesHandle, LargeFilesTabProps>(fu
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
                   />
+                  {!query ? (
+                    <kbd className="search-kbd" aria-hidden="true">
+                      Ctrl+F
+                    </kbd>
+                  ) : null}
                   {query ? (
                     <button
                       type="button"
@@ -547,7 +626,10 @@ export const LargeFilesTab = forwardRef<LargeFilesHandle, LargeFilesTabProps>(fu
                         const parts = splitPath(file.path);
                         const checked = selected.has(file.path);
                         return (
-                          <tr key={file.path} className={checked ? "row row-selected" : "row"}>
+                          <tr
+                            key={file.path}
+                            className={checked ? "row row-selectable row-selected" : "row row-selectable"}
+                          >
                             <td className="col-check">
                               <input
                                 type="checkbox"
@@ -598,42 +680,45 @@ export const LargeFilesTab = forwardRef<LargeFilesHandle, LargeFilesTabProps>(fu
 
       {showToolbar ? (
         <div className="actionbar">
-          <div className="actionbar-info">
-            <label className="inline-select" htmlFor="large-threshold">
-              <span>{t("large.threshold")}</span>
-              <select
-                id="large-threshold"
-                className="settings-select settings-select-sm"
-                value={thresholdMb}
-                disabled={scanning || deleting || busy}
-                onChange={(event) => onThresholdChange(Number(event.target.value))}
-              >
-                {LARGE_THRESHOLD_OPTIONS.map((mb) => (
-                  <option key={mb} value={mb}>
-                    {formatThreshold(mb)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {phase === "results" && result && result.files.length > 0 ? (
-              selected.size > 0 ? (
-                <span className="selected-count">
-                  {t("large.selected", {
-                    count: formatCount(selected.size, locale),
-                    size: formatBytes(selectedBytes, locale),
-                  })}
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  className="link-btn"
-                  onClick={() => void startScan()}
-                  disabled={busy || deleting}
+          <div className="actionbar-left">
+            <div className="actionbar-info">
+              <label className="inline-select" htmlFor="large-threshold">
+                <span>{t("large.threshold")}</span>
+                <select
+                  id="large-threshold"
+                  className="settings-select settings-select-sm"
+                  value={thresholdMb}
+                  disabled={scanning || deleting || busy}
+                  onChange={(event) => onThresholdChange(Number(event.target.value))}
                 >
-                  {t("large.rescan")}
-                </button>
-              )
-            ) : null}
+                  {LARGE_THRESHOLD_OPTIONS.map((mb) => (
+                    <option key={mb} value={mb}>
+                      {formatThreshold(mb)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {phase === "results" && result && result.files.length > 0 ? (
+                selected.size > 0 ? (
+                  <span className="selected-count" key={selected.size}>
+                    {t("large.selected", {
+                      count: formatCount(selected.size, locale),
+                      size: formatBytes(selectedBytes, locale),
+                    })}
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className="link-btn"
+                    onClick={() => void startScan()}
+                    disabled={busy || deleting}
+                  >
+                    {t("large.rescan")}
+                  </button>
+                )
+              ) : null}
+            </div>
+            {links ? <div className="actionbar-links">{links}</div> : null}
           </div>
           <button
             type="button"
@@ -657,6 +742,7 @@ export const LargeFilesTab = forwardRef<LargeFilesHandle, LargeFilesTabProps>(fu
         onCancel={() => setConfirmOpen(false)}
         onConfirm={() => void confirmDelete()}
       />
+      <Toasts toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
 });
