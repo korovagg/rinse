@@ -1,0 +1,106 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check that the tag matches the app version
+        run: node scripts/check-version.mjs ${{ github.ref_name }}
+
+      - name: Check that CHANGELOG.md has an entry for this version
+        shell: pwsh
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          $version = $env:TAG.TrimStart("v")
+          $pattern = "^## \[$([regex]::Escape($version))\]"
+          if (-not (Select-String -Path CHANGELOG.md -Pattern $pattern -Quiet)) {
+            throw "CHANGELOG.md has no entry for $version"
+          }
+
+      - name: Checks
+        run: |
+          pnpm check
+          pnpm typecheck
+          pnpm test
+          cargo fmt --manifest-path crates/rinse-core/Cargo.toml --check
+          cargo fmt --manifest-path src-tauri/Cargo.toml --check
+          cargo clippy --manifest-path crates/rinse-core/Cargo.toml --all-targets -- -D warnings
+          cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+          cargo test --manifest-path crates/rinse-core/Cargo.toml --lib
+
+      - name: Build and create draft GitHub Release
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: v__VERSION__
+          releaseName: "Rinse v__VERSION__"
+          releaseBody: |
+            ### Downloads
+            - `Rinse___VERSION___x64-setup.exe` — Windows 10/11 x64 installer (per-machine).
+
+            The installer is not Authenticode-signed yet: if SmartScreen appears, choose **More info → Run anyway**. Self-updates are verified with the Tauri updater signature.
+          releaseDraft: true
+          prerelease: false
+
+      - name: Add changelog to draft release notes and latest.json
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          $version = $env:TAG.TrimStart("v")
+          $lines = Get-Content CHANGELOG.md
+          $start = ($lines | Select-String -Pattern "^## \[$([regex]::Escape($version))\]" | Select-Object -First 1).LineNumber
+          if (-not $start) { throw "CHANGELOG.md has no entry for $version" }
+          $following = $lines | Select-Object -Skip $start | Select-String -Pattern '^## \[' | Select-Object -First 1
+          $end = if ($following) { $following.LineNumber + $start - 1 } else { $lines.Count }
+          $section = (($lines[$start..($end - 1)]) -join "`n").Trim()
+          $changes = "## Changes`n`n$section"
+          $downloads = "### Downloads`n- ``Rinse_${version}_x64-setup.exe`` $([char]0x2014) Windows 10/11 x64 installer (per-machine).`n`nThe installer is not Authenticode-signed yet: if SmartScreen appears, choose **More info $([char]0x2192) Run anyway**. Self-updates are verified with the Tauri updater signature."
+          $notesPath = Join-Path $env:RUNNER_TEMP "release-notes.md"
+          [IO.File]::WriteAllText($notesPath, "$changes`n`n$downloads`n", [Text.UTF8Encoding]::new($false))
+          gh release edit $env:TAG --notes-file $notesPath
+
+          # The in-app "What's new" dialog reads notes from latest.json. Replace its notes with
+          # the changelog before the draft is published.
+          $assetDir = Join-Path $env:RUNNER_TEMP "updater-manifest"
+          New-Item -ItemType Directory -Path $assetDir -Force | Out-Null
+          gh release download $env:TAG --pattern latest.json --dir $assetDir --clobber
+          $manifestPath = Join-Path $assetDir "latest.json"
+          $manifest = Get-Content $manifestPath -Raw | ConvertFrom-Json
+          $manifest.notes = $changes
+          [IO.File]::WriteAllText($manifestPath, ($manifest | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
+          $saved = Get-Content $manifestPath -Raw | ConvertFrom-Json
+          if ($saved.notes -ne $changes) { throw "latest.json notes were not updated" }
+          gh release upload $env:TAG $manifestPath --clobber

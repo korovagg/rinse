@@ -1,0 +1,47 @@
+name: Winget
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version without the leading v (for example 0.1.0)"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  winget:
+    runs-on: windows-latest
+    env:
+      # Classic GitHub PAT with the `public_repo` scope. Without it the job only prints a notice
+      # and the manifest is updated manually (see docs/winget.md).
+      WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+    steps:
+      - name: Resolve version and installer URL
+        id: meta
+        shell: pwsh
+        run: |
+          $version = "${{ github.event.release.tag_name }}"
+          if (-not $version) { $version = "${{ inputs.version }}" }
+          $version = $version.TrimStart("v")
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Unexpected version: $version" }
+          $url = "https://github.com/korovagg/rinse/releases/download/v$version/Rinse_${version}_x64-setup.exe"
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "url=$url" >> $env:GITHUB_OUTPUT
+
+      - name: Submit winget manifest update
+        if: env.WINGET_TOKEN != ''
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          winget install --id Microsoft.WingetCreate --exact --silent --accept-package-agreements --accept-source-agreements
+          wingetcreate update Korowin.Rinse --version "${{ steps.meta.outputs.version }}" --urls "${{ steps.meta.outputs.url }}" --submit --token "$env:WINGET_TOKEN"
+
+      - name: Report missing token
+        if: env.WINGET_TOKEN == ''
+        shell: pwsh
+        run: |
+          Write-Host "::notice::WINGET_TOKEN is not configured; update the winget manifest manually (docs/winget.md)."

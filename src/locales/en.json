@@ -1,0 +1,347 @@
+{
+  "meta": { "locale": "en" },
+  "app": {
+    "name": "Rinse",
+    "tagline": "Windows cleanup, kept simple."
+  },
+  "actions": {
+    "check": "Scan for junk",
+    "checking": "Scanning…",
+    "findFiles": "Find large files",
+    "finding": "Searching…",
+    "refresh": "Refresh",
+    "clean": "Clean",
+    "cleanCount": "Clean ({{count}})",
+    "cleaning": "Cleaning…",
+    "deleteToBin": "Move to Recycle Bin",
+    "deleteSelected": "Move to Recycle Bin ({{count}})",
+    "deleting": "Moving…",
+    "cancel": "Cancel",
+    "dismiss": "Dismiss",
+    "close": "Close",
+    "later": "Later",
+    "installAndRestart": "Install and restart",
+    "openReleases": "Open releases page"
+  },
+  "tabs": {
+    "clean": "Clean",
+    "large": "Largest files",
+    "startup": "Startup"
+  },
+  "clean": {
+    "scanning": "Scanning categories…",
+    "scanningCategory": "Scanning: {{category}}",
+    "beforeTitle": "Scan for junk",
+    "beforeHint": "Rinse measures temporary files, browser and app caches, Windows Update leftovers, error reports and other files that can be removed safely.",
+    "cleanTitle": "Everything is clean",
+    "cleanHint": "Rinse found nothing to clean right now.",
+    "foundSummary": "Found: {{count}} categories, {{size}}",
+    "selectedSummary": "To free: {{size}}",
+    "freedBanner": "Freed {{size}}",
+    "sections": {
+      "user": "User files",
+      "system": "Windows",
+      "systemHint": "Administrator rights",
+      "advanced": "Advanced",
+      "advancedHint": "Off by default — read the warnings"
+    },
+    "checkSystem": "Check system categories",
+    "checkingSystem": "Checking…",
+    "recheckSystem": "Re-check",
+    "checkSystemHint": "System categories live in protected Windows folders and need administrator approval (one UAC prompt when you check or clean them).",
+    "table": {
+      "category": "Category",
+      "size": "Size",
+      "status": "Status"
+    },
+    "selectColumn": "Selection",
+    "selectAll": "Select all in {{section}}",
+    "selectCategory": "Select {{name}}",
+    "filesLabel": "Files: {{count}}",
+    "badgeSystem": "Windows",
+    "badgeAdvanced": "Advanced",
+    "rowScanning": "Scanning…",
+    "rowQueued": "Queued",
+    "rowCleaning": "Cleaning…",
+    "result": {
+      "done": "Cleaned · {{size}}",
+      "partial": "Partly cleaned · {{size}}",
+      "skippedFiles": "Locked, skipped: {{count}}",
+      "failed": "Failed",
+      "skipped": "Skipped"
+    },
+    "confirmTitle": "Clean selected categories?",
+    "confirmNote": "Selected junk files are deleted permanently. Locked or in-use files are skipped and counted in the report.",
+    "confirmWarningsTitle": "Please note",
+    "confirmTotal": "Total to free"
+  },
+  "categories": {
+    "user_temp": {
+      "name": "Temporary files",
+      "description": "Files in your %TEMP% folder that are older than a day. Program installers and other fresh files are kept."
+    },
+    "recycle_bin": {
+      "name": "Recycle Bin",
+      "description": "Empties the Recycle Bin of the current user."
+    },
+    "browser_cache": {
+      "name": "Browser caches",
+      "description": "HTTP and code caches of Chrome, Edge, Brave, Vivaldi, Yandex, Firefox and Opera. History, cookies and passwords are not touched.",
+      "hint": "Close your browsers before cleaning to free more."
+    },
+    "app_cache": {
+      "name": "App caches",
+      "description": "Cache folders of Discord, Slack and Microsoft Teams (classic).",
+      "hint": "Close these apps before cleaning to free more."
+    },
+    "error_reports": {
+      "name": "Error reports",
+      "description": "Crash reports and diagnostics queued by Windows Error Reporting for your user."
+    },
+    "crash_dumps": {
+      "name": "Application crash dumps",
+      "description": "Memory dumps written by apps that crashed."
+    },
+    "gpu_cache": {
+      "name": "GPU shader caches",
+      "description": "DirectX, NVIDIA, AMD and Intel shader caches. They are rebuilt when needed."
+    },
+    "inet_cache": {
+      "name": "Windows internet cache",
+      "description": "Temporary internet files of apps that use the Windows network library (WinINet)."
+    },
+    "windows_temp": {
+      "name": "System temporary files",
+      "description": "Files in C:\\Windows\\Temp that are older than a day."
+    },
+    "windows_update_cache": {
+      "name": "Windows Update cache",
+      "description": "Downloaded update files in SoftwareDistribution\\Download. Windows downloads them again if needed."
+    },
+    "delivery_optimization": {
+      "name": "Delivery Optimization cache",
+      "description": "Cached update pieces that Delivery Optimization shares between PCs."
+    },
+    "system_error_reports": {
+      "name": "System error reports",
+      "description": "Error reports stored for all users in ProgramData."
+    },
+    "memory_dumps": {
+      "name": "Memory dumps",
+      "description": "Windows crash dumps: Minidump, MEMORY.DMP and live kernel reports."
+    },
+    "windows_logs": {
+      "name": "Windows logs",
+      "description": "Setup and servicing logs in Windows\\Logs and Panther. Unattend files are kept."
+    },
+    "prefetch": {
+      "name": "Prefetch data",
+      "description": "Windows startup traces in Windows\\Prefetch.",
+      "warning": "Programs may start a little slower until Windows rebuilds the traces."
+    },
+    "windows_old": {
+      "name": "Previous Windows installation",
+      "description": "Windows.old and upgrade setup folders on the system drive.",
+      "warning": "Rolling back to the previous version of Windows will no longer be possible."
+    },
+    "hibernation": {
+      "name": "Hibernation file",
+      "description": "Turns hibernation off (powercfg /h off) and removes hiberfil.sys.",
+      "warning": "Hibernation and Fast Startup will be turned off. Run “powercfg /h on” as administrator to enable them again."
+    },
+    "restore_points": {
+      "name": "Old restore points",
+      "description": "Deletes all Volume Shadow Copies except the newest one on each drive.",
+      "warning": "You will only be able to restore the system to the newest restore point."
+    }
+  },
+  "large": {
+    "emptyTitle": "Find large files",
+    "emptyHint": "Rinse searches all fixed drives for files at or above the selected size and shows the largest ones. Windows, Program Files, ProgramData and excluded folders are never scanned.",
+    "scanningTitle": "Looking for large files…",
+    "scanningStats": "Scanned files: {{scanned}} · found: {{found}}",
+    "cancel": "Cancel scan",
+    "notFoundTitle": "No large files found",
+    "notFoundHint": "No files of {{size}} or larger were found. Try a lower minimum size.",
+    "resultsSummary": "Files found: {{count}} · total {{size}}",
+    "truncated": "Showing the {{shown}} largest of {{total}}",
+    "searchPlaceholder": "Filter by name or folder…",
+    "noMatches": "Nothing matches the filter",
+    "noMatchesHint": "Try a different part of the file name or folder — or clear the filter.",
+    "table": {
+      "file": "File",
+      "size": "Size",
+      "modified": "Modified",
+      "actions": "Actions"
+    },
+    "selectAll": "Select all found files",
+    "selectFile": "Select {{name}}",
+    "showInExplorer": "Show in Explorer",
+    "threshold": "Minimum size",
+    "selected": "Selected: {{count}} · {{size}}",
+    "rescan": "Scan again",
+    "deleteTitle": "Move selected files to the Recycle Bin?",
+    "deleteNote": "The files can be restored from the Recycle Bin. Space is freed after the Recycle Bin is emptied.",
+    "confirmTotal": "Files to move: {{count}}",
+    "deleteConfirm": "Move to the Recycle Bin",
+    "movedBanner": "Files moved to the Recycle Bin: {{count}} ({{size}}). Space is freed after the Recycle Bin is emptied."
+  },
+  "startup": {
+    "loading": "Loading startup entries…",
+    "emptyTitle": "No startup entries",
+    "emptyHint": "Windows starts no programs automatically for this account.",
+    "hint": "Rinse does not delete startup entries. It switches them off and on the same way Task Manager does; system-wide entries ask for administrator approval.",
+    "searchPlaceholder": "Filter by name or command…",
+    "noMatches": "Nothing matches the filter",
+    "noMatchesHint": "Try a different name or command — or clear the filter.",
+    "table": {
+      "name": "Name and command",
+      "location": "Location",
+      "state": "State"
+    },
+    "sourceTitle": "Where the entry lives",
+    "source": {
+      "hkcu_run": "Current user · registry",
+      "hklm_run": "All users · registry",
+      "hkcu_run32": "Current user · registry (32-bit)",
+      "hklm_run32": "All users · registry (32-bit)",
+      "user_startup_folder": "Current user · Startup folder",
+      "machine_startup_folder": "All users · Startup folder"
+    },
+    "toggleLabel": "Enable or disable {{name}}",
+    "working": "Applying…",
+    "stateOn": "On",
+    "stateOff": "Off",
+    "countLabel": "Startup entries: {{count}}"
+  },
+  "search": {
+    "clear": "Clear filter"
+  },
+  "updater": {
+    "available": "Rinse {{version}} is available.",
+    "downloading": "Downloading Rinse {{version}}… {{percent}}%",
+    "downloadingIndeterminate": "Downloading Rinse {{version}}…",
+    "installing": "Installing the update…",
+    "upToDate": "Rinse is up to date",
+    "checking": "Checking for app updates…",
+    "checkFailed": "Could not check for app updates.",
+    "whatsNew": "What's new",
+    "whatsNewTitle": "What's new in Rinse {{version}}"
+  },
+  "log": {
+    "show": "Show log",
+    "hide": "Hide log",
+    "empty": "Nothing logged yet.",
+    "copyDiagnostics": "Copy diagnostics",
+    "copied": "Copied",
+    "openFolder": "Open logs folder"
+  },
+  "footer": {
+    "about": "About",
+    "checkAppUpdates": "Check for app updates",
+    "version": "v{{version}}"
+  },
+  "about": {
+    "title": "About Rinse",
+    "description": "A lightweight Windows cleanup utility.",
+    "developer": "Developer",
+    "website": "Developer website",
+    "repository": "GitHub repository",
+    "license": "License",
+    "issues": "Support",
+    "reportIssue": "Report an issue",
+    "privacy": "Privacy",
+    "privacyPolicy": "Privacy and network endpoints",
+    "madeWith": "Built with Rust, Tauri and React. No telemetry."
+  },
+  "settings": {
+    "open": "Settings",
+    "title": "Settings",
+    "theme": "Theme",
+    "themeSystem": "System",
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "language": "Language",
+    "languageAuto": "Auto (system language)",
+    "autoScan": "Scan for junk when Rinse starts",
+    "backgroundChecks": "Check for junk in the background",
+    "backgroundInterval": "Check interval",
+    "backgroundInterval1": "Every hour",
+    "backgroundInterval3": "Every 3 hours",
+    "backgroundInterval6": "Every 6 hours",
+    "backgroundInterval12": "Every 12 hours",
+    "backgroundInterval24": "Every 24 hours",
+    "autoCleanTitle": "Scheduled auto-clean",
+    "autoClean": "Clean safe user categories on the schedule",
+    "autoCleanHint": "Runs in the background without administrator rights. System and advanced categories are never cleaned automatically.",
+    "autoCleanCategories": "Categories to clean automatically",
+    "autoCleanRecycleHint": "off by default: the Recycle Bin protects accidentally deleted files",
+    "autostart": "Start Rinse when I sign in to Windows",
+    "startMinimized": "Start minimized to the tray",
+    "autoAppUpdates": "Check for Rinse updates automatically",
+    "exclusionsTitle": "Excluded folders",
+    "exclusionsHint": "Rinse never scans or cleans these folders and everything inside them.",
+    "exclusionsEmpty": "No excluded folders.",
+    "exclusionsRemove": "Remove",
+    "exclusionsRemoveLabel": "Remove exclusion {{path}}",
+    "exclusionsPlaceholder": "C:\\Path\\to\\folder",
+    "exclusionsAdd": "Add",
+    "exclusionsBrowse": "Browse…",
+    "exclusionsBrowseTitle": "Choose a folder to exclude",
+    "exclusionsError": {
+      "invalid": "Enter an absolute folder path such as C:\\Folder.",
+      "root": "A drive root cannot be excluded.",
+      "duplicate": "This folder is already excluded."
+    }
+  },
+  "history": {
+    "open": "History",
+    "title": "Cleanup history",
+    "loading": "Loading…",
+    "empty": "Nothing has been cleaned yet.",
+    "refresh": "Refresh",
+    "largeFilesLine": "Files to the Recycle Bin: {{count}}, {{size}}",
+    "freedLine": "Freed: {{size}}",
+    "kind": {
+      "clean": "Manual",
+      "auto_clean": "Auto-clean",
+      "large_files": "Large files"
+    }
+  },
+  "tray": {
+    "open": "Open Rinse",
+    "scan": "Scan for junk",
+    "quit": "Quit Rinse",
+    "tooltipFound": "Rinse — found: {{size}}",
+    "tooltipClean": "Rinse — nothing to clean"
+  },
+  "notifications": {
+    "junkFound": "Found {{size}} of junk",
+    "autoCleaned": "Freed {{size}} automatically",
+    "updaterAvailable": "Rinse {{version}} is available"
+  },
+  "errors": {
+    "details": "Details",
+    "detailsTitle": "Error details",
+    "internal": "An internal error occurred.",
+    "invalid_request": "The request was empty or invalid.",
+    "job_already_running": "Another scan or clean job is already running. Wait for it to finish.",
+    "elevation_cancelled": "Administrator approval is required to continue.",
+    "helper_unavailable": "The privileged helper could not be started.",
+    "io_failed": "A file operation failed.",
+    "scan_failed": "Could not scan the categories.",
+    "clean_failed": "The cleanup could not be completed.",
+    "recycle_bin_failed": "Could not empty the Recycle Bin.",
+    "hibernation_failed": "Could not turn hibernation off.",
+    "restore_points_failed": "Could not delete the old restore points.",
+    "windows_old_failed": "Could not remove the previous Windows installation folders.",
+    "large_scan_failed": "The large file search failed.",
+    "large_scan_cancelled": "The search was cancelled.",
+    "delete_to_recycle_bin_failed": "Could not move the file to the Recycle Bin. It may be in use or too large for the bin.",
+    "path_not_allowed": "This path is not allowed for this operation.",
+    "startup_write_failed": "Could not change the startup entry.",
+    "startup_entry_not_found": "The startup entry was not found.",
+    "autostart_failed": "Could not change the Rinse startup setting.",
+    "open_url_blocked": "This link is not allowed."
+  }
+}

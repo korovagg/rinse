@@ -1,0 +1,173 @@
+//! Line-delimited JSON protocol between the non-elevated UI process and the elevated helper
+//! process (`rinse.exe --helper --pipe <name>`).
+//!
+//! The UI owns the job slot and sends one [`HelperRequest`]; the helper streams
+//! [`HelperMessage`] lines back and finishes with a terminal message (`scan_finished`,
+//! `clean_finished`, `startup_toggled` or `error`). The helper only accepts category ids and
+//! startup entry identifiers — never filesystem paths to delete.
+
+use serde::{Deserialize, Serialize};
+
+use crate::errors::AppError;
+use crate::model::{CategoryScan, CleanProgress, CleanSummary, ScanProgress, StartupSource};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "method", rename_all = "snake_case")]
+pub enum HelperRequest {
+    ScanSystem {
+        #[serde(default)]
+        exclusions: Vec<String>,
+    },
+    CleanSystem {
+        ids: Vec<String>,
+        #[serde(default)]
+        exclusions: Vec<String>,
+    },
+    SetStartupEnabled {
+        source: StartupSource,
+        name: String,
+        enabled: bool,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum HelperMessage {
+    ScanProgress { progress: ScanProgress },
+    ScanFinished { categories: Vec<CategoryScan> },
+    CleanProgress { progress: CleanProgress },
+    CleanFinished { summary: CleanSummary },
+    StartupToggled,
+    Log { line: String },
+    Error { error: AppError },
+}
+
+impl HelperMessage {
+    /// Terminal messages complete the request; the caller stops reading afterwards.
+    pub fn is_terminal(&self) -> bool {
+        matches!(
+            self,
+            HelperMessage::ScanFinished { .. }
+                | HelperMessage::CleanFinished { .. }
+                | HelperMessage::StartupToggled
+                | HelperMessage::Error { .. }
+        )
+    }
+}
+
+/// Serializes a protocol value into one JSON line (without the trailing newline).
+pub fn encode_line<T: Serialize>(value: &T) -> Option<String> {
+    serde_json::to_string(value).ok()
+}
+
+pub fn parse_request(line: &str) -> Option<HelperRequest> {
+    serde_json::from_str(line).ok()
+}
+
+pub fn parse_message(line: &str) -> Option<HelperMessage> {
+    serde_json::from_str(line).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::errors::ErrorCode;
+    use crate::model::CategoryGroup;
+
+    #[test]
+    fn requests_round_trip() {
+        let request = HelperRequest::CleanSystem {
+            ids: vec!["windows_temp".into()],
+            exclusions: vec![r"C:\Keep".into()],
+        };
+        let line = encode_line(&request).unwrap();
+        assert!(!line.contains('\n'));
+        match parse_request(&line).unwrap() {
+            HelperRequest::CleanSystem { ids, exclusions } => {
+                assert_eq!(ids, vec!["windows_temp"]);
+                assert_eq!(exclusions, vec![r"C:\Keep"]);
+            }
+            other => panic!("unexpected request: {other:?}"),
+        }
+        assert!(matches!(
+            parse_request(&encode_line(&HelperRequest::ScanSystem { exclusions: vec![] }).unwrap()),
+            Some(HelperRequest::ScanSystem { .. })
+        ));
+        assert!(parse_request("not json").is_none());
+    }
+
+    #[test]
+    fn startup_request_round_trips() {
+        let request = HelperRequest::SetStartupEnabled {
+            source: StartupSource::HklmRun,
+            name: "Updater".into(),
+            enabled: false,
+        };
+        let parsed = parse_request(&encode_line(&request).unwrap()).unwrap();
+        assert!(matches!(
+            parsed,
+            HelperRequest::SetStartupEnabled {
+                source: StartupSource::HklmRun,
+                enabled: false,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn messages_round_trip_and_mark_terminal() {
+        let message = HelperMessage::ScanFinished {
+            categories: vec![CategoryScan {
+                id: "windows_temp".into(),
+                group: CategoryGroup::System,
+                requires_admin: true,
+                default_checked: true,
+                auto_clean: false,
+                bytes: 10,
+                files: 1,
+                error: None,
+            }],
+        };
+        assert!(message.is_terminal());
+        assert!(matches!(
+            parse_message(&encode_line(&message).unwrap()),
+            Some(HelperMessage::ScanFinished { categories }) if categories[0].id == "windows_temp"
+        ));
+
+        let progress = HelperMessage::CleanProgress {
+            progress: CleanProgress {
+                id: "windows_temp".into(),
+                phase: crate::model::CleanPhase::Cleaning,
+                freed_bytes: None,
+                deleted_files: None,
+                skipped_files: None,
+                error: None,
+            },
+        };
+        assert!(!progress.is_terminal());
+        assert!(parse_message(&encode_line(&progress).unwrap()).is_some());
+
+        let log = HelperMessage::Log {
+            line: "hello".into(),
+        };
+        assert!(!log.is_terminal());
+
+        let error = HelperMessage::Error {
+            error: AppError::new(ErrorCode::ElevationCancelled),
+        };
+        assert!(error.is_terminal());
+        assert!(matches!(
+            parse_message(&encode_line(&error).unwrap()),
+            Some(HelperMessage::Error { error }) if error.code == ErrorCode::ElevationCancelled
+        ));
+        assert!(HelperMessage::StartupToggled.is_terminal());
+        assert!(HelperMessage::ScanFinished { categories: vec![] }.is_terminal());
+        assert!(HelperMessage::CleanFinished {
+            summary: CleanSummary {
+                results: vec![],
+                freed_bytes: 0
+            }
+        }
+        .is_terminal());
+    }
+}

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/korovagg/rinse/security/advisories/new
+    about: Please report security problems privately, not as a public issue.
+  - name: Contributing guide
+    url: https://github.com/korovagg/rinse/blob/main/CONTRIBUTING.md
+    about: Development setup, checks and conventions for pull requests.

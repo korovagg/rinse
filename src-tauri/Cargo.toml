@@ -1,0 +1,45 @@
+[package]
+name = "rinse"
+version = "0.1.0"
+description = "Rinse — a lightweight Windows cleanup utility"
+authors = ["Korowin"]
+license = "MIT"
+repository = "https://github.com/korovagg/rinse"
+edition = "2021"
+rust-version = "1.97"
+
+[lib]
+name = "rinse_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+rinse-core = { path = "../crates/rinse-core" }
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-notification = "2"
+tauri-plugin-dialog = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "io-util"] }
+serde_json = "1"
+url = "2"
+tracing = "0.1"
+uuid = { version = "1", features = ["v4"] }
+windows = { version = "0.101", features = [
+  "Win32_Foundation",
+  "Win32_System_Pipes",
+  "Win32_System_Registry",
+  "Win32_System_Threading",
+  "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

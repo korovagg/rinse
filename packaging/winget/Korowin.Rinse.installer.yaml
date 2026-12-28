@@ -1,0 +1,22 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.12.0.schema.json
+# Template: replace {{VERSION}} and {{SHA256}} (lower-case SHA-256 of Rinse_<version>_x64-setup.exe).
+# Scope is "machine": the NSIS installer is built with bundle.windows.nsis.installMode = "perMachine"
+# and installs to Program Files for all users (see tauri.conf.json).
+PackageIdentifier: Korowin.Rinse
+PackageVersion: "{{VERSION}}"
+InstallerType: nullsoft
+Scope: machine
+InstallModes:
+  - interactive
+  - silent
+  - silentWithProgress
+UpgradeBehavior: install
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/korovagg/rinse/releases/download/v{{VERSION}}/Rinse_{{VERSION}}_x64-setup.exe
+    InstallerSha256: "{{SHA256}}"
+    InstallerSwitches:
+      Silent: /S
+      SilentWithProgress: /S
+ManifestType: installer
+ManifestVersion: 1.12.0

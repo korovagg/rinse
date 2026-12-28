@@ -1,0 +1,347 @@
+{
+  "meta": { "locale": "ru" },
+  "app": {
+    "name": "Rinse",
+    "tagline": "Простая очистка Windows."
+  },
+  "actions": {
+    "check": "Проверить",
+    "checking": "Проверяем…",
+    "findFiles": "Найти большие файлы",
+    "finding": "Ищем…",
+    "refresh": "Обновить",
+    "clean": "Очистить",
+    "cleanCount": "Очистить ({{count}})",
+    "cleaning": "Очищаем…",
+    "deleteToBin": "В корзину",
+    "deleteSelected": "В корзину ({{count}})",
+    "deleting": "Переносим…",
+    "cancel": "Отмена",
+    "dismiss": "Закрыть",
+    "close": "Закрыть",
+    "later": "Позже",
+    "installAndRestart": "Установить и перезапустить",
+    "openReleases": "Открыть страницу релизов"
+  },
+  "tabs": {
+    "clean": "Очистка",
+    "large": "Большие файлы",
+    "startup": "Автозагрузка"
+  },
+  "clean": {
+    "scanning": "Проверяем категории…",
+    "scanningCategory": "Проверяем: {{category}}",
+    "beforeTitle": "Проверить мусор",
+    "beforeHint": "Rinse измерит временные файлы, кэш браузеров и приложений, остатки обновлений Windows, отчёты об ошибках и другие файлы, которые можно безопасно удалить.",
+    "cleanTitle": "Всё чисто",
+    "cleanHint": "Rinse ничего не нашёл для очистки.",
+    "foundSummary": "Найдено категорий: {{count}}, {{size}}",
+    "selectedSummary": "Освободится: {{size}}",
+    "freedBanner": "Освобождено {{size}}",
+    "sections": {
+      "user": "Пользовательские файлы",
+      "system": "Система",
+      "systemHint": "Нужны права администратора",
+      "advanced": "Продвинутое",
+      "advancedHint": "Выключено по умолчанию — прочитайте предупреждения"
+    },
+    "checkSystem": "Проверить системные категории",
+    "checkingSystem": "Проверяем…",
+    "recheckSystem": "Проверить снова",
+    "checkSystemHint": "Системные категории лежат в защищённых папках Windows и требуют прав администратора (один запрос UAC при проверке или очистке).",
+    "table": {
+      "category": "Категория",
+      "size": "Размер",
+      "status": "Статус"
+    },
+    "selectColumn": "Выбор",
+    "selectAll": "Выбрать все в разделе «{{section}}»",
+    "selectCategory": "Выбрать «{{name}}»",
+    "filesLabel": "Файлов: {{count}}",
+    "badgeSystem": "Система",
+    "badgeAdvanced": "Продвинутое",
+    "rowScanning": "Проверяем…",
+    "rowQueued": "В очереди",
+    "rowCleaning": "Очищаем…",
+    "result": {
+      "done": "Очищено · {{size}}",
+      "partial": "Очищено частично · {{size}}",
+      "skippedFiles": "Пропущено занятых: {{count}}",
+      "failed": "Ошибка",
+      "skipped": "Пропущено"
+    },
+    "confirmTitle": "Очистить выбранные категории?",
+    "confirmNote": "Выбранный мусор удаляется безвозвратно. Занятые и недоступные файлы пропускаются и учитываются в отчёте.",
+    "confirmWarningsTitle": "Обратите внимание",
+    "confirmTotal": "Всего освободится"
+  },
+  "categories": {
+    "user_temp": {
+      "name": "Временные файлы",
+      "description": "Файлы в папке %TEMP% старше суток. Свежие файлы и установщики программ не затрагиваются."
+    },
+    "recycle_bin": {
+      "name": "Корзина",
+      "description": "Очищает корзину текущего пользователя."
+    },
+    "browser_cache": {
+      "name": "Кэш браузеров",
+      "description": "Кэш Chrome, Edge, Brave, Vivaldi, Яндекс Браузера, Firefox и Opera. История, куки и пароли не затрагиваются.",
+      "hint": "Закройте браузеры перед очисткой, чтобы освободить больше."
+    },
+    "app_cache": {
+      "name": "Кэш приложений",
+      "description": "Папки кэша Discord, Slack и Microsoft Teams (классического).",
+      "hint": "Закройте эти приложения перед очисткой, чтобы освободить больше."
+    },
+    "error_reports": {
+      "name": "Отчёты об ошибках",
+      "description": "Отчёты о сбоях и диагностика Windows Error Reporting текущего пользователя."
+    },
+    "crash_dumps": {
+      "name": "Дампы приложений",
+      "description": "Дампы памяти аварийно завершившихся приложений."
+    },
+    "gpu_cache": {
+      "name": "Кэш шейдеров GPU",
+      "description": "Кэш шейдеров DirectX, NVIDIA, AMD и Intel. При необходимости он создаётся заново."
+    },
+    "inet_cache": {
+      "name": "Кэш WinINet",
+      "description": "Временные файлы интернета приложений, использующих сетевую библиотеку Windows (WinINet)."
+    },
+    "windows_temp": {
+      "name": "Системные временные файлы",
+      "description": "Файлы в C:\\Windows\\Temp старше суток."
+    },
+    "windows_update_cache": {
+      "name": "Кэш обновлений Windows",
+      "description": "Загруженные файлы обновлений в SoftwareDistribution\\Download. При необходимости Windows загрузит их снова."
+    },
+    "delivery_optimization": {
+      "name": "Кэш оптимизации доставки",
+      "description": "Кэш фрагментов обновлений, которыми Delivery Optimization обменивается между компьютерами."
+    },
+    "system_error_reports": {
+      "name": "Системные отчёты об ошибках",
+      "description": "Отчёты об ошибках в ProgramData, общие для всех пользователей."
+    },
+    "memory_dumps": {
+      "name": "Дампы памяти",
+      "description": "Аварийные дампы Windows: Minidump, MEMORY.DMP и отчёты ядра."
+    },
+    "windows_logs": {
+      "name": "Журналы Windows",
+      "description": "Журналы установки и обслуживания в Windows\\Logs и Panther. Файлы unattend не затрагиваются."
+    },
+    "prefetch": {
+      "name": "Prefetch",
+      "description": "Трассировки запуска программ в Windows\\Prefetch.",
+      "warning": "Программы могут запускаться чуть медленнее, пока Windows не соберёт трассировки заново."
+    },
+    "windows_old": {
+      "name": "Предыдущая установка Windows",
+      "description": "Папка Windows.old и временные папки обновления на системном диске.",
+      "warning": "Откат к предыдущей версии Windows станет невозможен."
+    },
+    "hibernation": {
+      "name": "Файл гибернации",
+      "description": "Отключает гибернацию (powercfg /h off) и удаляет hiberfil.sys.",
+      "warning": "Гибернация и быстрый запуск будут отключены. Чтобы вернуть их, выполните «powercfg /h on» от имени администратора."
+    },
+    "restore_points": {
+      "name": "Старые точки восстановления",
+      "description": "Удаляет все теневые копии, кроме самой свежей на каждом диске.",
+      "warning": "Восстановить систему можно будет только на самую свежую точку восстановления."
+    }
+  },
+  "large": {
+    "emptyTitle": "Поиск больших файлов",
+    "emptyHint": "Rinse ищет на всех фиксированных дисках файлы не меньше выбранного размера и показывает самые большие. Папки Windows, Program Files, ProgramData и исключения не сканируются.",
+    "scanningTitle": "Ищем большие файлы…",
+    "scanningStats": "Просмотрено файлов: {{scanned}} · найдено: {{found}}",
+    "cancel": "Отменить поиск",
+    "notFoundTitle": "Больших файлов не найдено",
+    "notFoundHint": "Файлов размером от {{size}} не найдено. Попробуйте меньший порог.",
+    "resultsSummary": "Найдено файлов: {{count}} · всего {{size}}",
+    "truncated": "Показаны {{shown}} самых больших из {{total}}",
+    "searchPlaceholder": "Фильтр по имени или папке…",
+    "noMatches": "Ничего не найдено по фильтру",
+    "noMatchesHint": "Попробуйте другую часть имени или папки — или очистите фильтр.",
+    "table": {
+      "file": "Файл",
+      "size": "Размер",
+      "modified": "Изменён",
+      "actions": "Действия"
+    },
+    "selectAll": "Выбрать все найденные файлы",
+    "selectFile": "Выбрать «{{name}}»",
+    "showInExplorer": "Показать в проводнике",
+    "threshold": "Минимальный размер",
+    "selected": "Выбрано: {{count}} · {{size}}",
+    "rescan": "Искать снова",
+    "deleteTitle": "Переместить выбранные файлы в корзину?",
+    "deleteNote": "Файлы можно восстановить из корзины. Место освободится после её очистки.",
+    "confirmTotal": "Файлов к переносу: {{count}}",
+    "deleteConfirm": "Переместить в корзину",
+    "movedBanner": "Файлов перемещено в корзину: {{count}} ({{size}}). Место освободится после очистки корзины."
+  },
+  "startup": {
+    "loading": "Загружаем записи автозагрузки…",
+    "emptyTitle": "Записей автозагрузки нет",
+    "emptyHint": "Windows не запускает программы автоматически для этой учётной записи.",
+    "hint": "Rinse не удаляет записи автозагрузки, а отключает и включает их так же, как Диспетчер задач; для общих записей нужны права администратора.",
+    "searchPlaceholder": "Фильтр по имени или команде…",
+    "noMatches": "Ничего не найдено по фильтру",
+    "noMatchesHint": "Попробуйте другое имя или команду — или очистите фильтр.",
+    "table": {
+      "name": "Имя и команда",
+      "location": "Расположение",
+      "state": "Состояние"
+    },
+    "sourceTitle": "Где находится запись",
+    "source": {
+      "hkcu_run": "Текущий пользователь · реестр",
+      "hklm_run": "Все пользователи · реестр",
+      "hkcu_run32": "Текущий пользователь · реестр (32 бита)",
+      "hklm_run32": "Все пользователи · реестр (32 бита)",
+      "user_startup_folder": "Текущий пользователь · папка автозагрузки",
+      "machine_startup_folder": "Все пользователи · папка автозагрузки"
+    },
+    "toggleLabel": "Включить или отключить «{{name}}»",
+    "working": "Применяем…",
+    "stateOn": "Вкл",
+    "stateOff": "Выкл",
+    "countLabel": "Записей автозагрузки: {{count}}"
+  },
+  "search": {
+    "clear": "Очистить фильтр"
+  },
+  "updater": {
+    "available": "Доступна версия Rinse {{version}}.",
+    "downloading": "Загружаем Rinse {{version}}… {{percent}}%",
+    "downloadingIndeterminate": "Загружаем Rinse {{version}}…",
+    "installing": "Устанавливаем обновление…",
+    "upToDate": "Rinse обновлён",
+    "checking": "Проверяем обновления…",
+    "checkFailed": "Не удалось проверить обновления Rinse.",
+    "whatsNew": "Что нового",
+    "whatsNewTitle": "Что нового в Rinse {{version}}"
+  },
+  "log": {
+    "show": "Показать журнал",
+    "hide": "Скрыть журнал",
+    "empty": "Журнал пуст.",
+    "copyDiagnostics": "Скопировать диагностику",
+    "copied": "Скопировано",
+    "openFolder": "Открыть папку журналов"
+  },
+  "footer": {
+    "about": "О программе",
+    "checkAppUpdates": "Проверить обновления Rinse",
+    "version": "v{{version}}"
+  },
+  "about": {
+    "title": "О программе Rinse",
+    "description": "Лёгкая программа для очистки Windows.",
+    "developer": "Разработчик",
+    "website": "Сайт разработчика",
+    "repository": "Репозиторий на GitHub",
+    "license": "Лицензия",
+    "issues": "Поддержка",
+    "reportIssue": "Сообщить о проблеме",
+    "privacy": "Конфиденциальность",
+    "privacyPolicy": "Конфиденциальность и сетевые адреса",
+    "madeWith": "Сделано на Rust, Tauri и React. Без телеметрии."
+  },
+  "settings": {
+    "open": "Настройки",
+    "title": "Настройки",
+    "theme": "Тема",
+    "themeSystem": "Системная",
+    "themeLight": "Светлая",
+    "themeDark": "Тёмная",
+    "language": "Язык",
+    "languageAuto": "Авто (язык системы)",
+    "autoScan": "Проверять мусор при запуске Rinse",
+    "backgroundChecks": "Проверять мусор в фоне",
+    "backgroundInterval": "Интервал проверки",
+    "backgroundInterval1": "Каждый час",
+    "backgroundInterval3": "Каждые 3 часа",
+    "backgroundInterval6": "Каждые 6 часов",
+    "backgroundInterval12": "Каждые 12 часов",
+    "backgroundInterval24": "Каждые 24 часа",
+    "autoCleanTitle": "Автоочистка по расписанию",
+    "autoClean": "Чистить безопасные пользовательские категории по расписанию",
+    "autoCleanHint": "Работает в фоне без прав администратора. Системные и продвинутые категории автоматически не чистятся никогда.",
+    "autoCleanCategories": "Категории для автоочистки",
+    "autoCleanRecycleHint": "по умолчанию выключена: корзина защищает случайно удалённые файлы",
+    "autostart": "Запускать Rinse при входе в Windows",
+    "startMinimized": "Запускать свёрнутым в трей",
+    "autoAppUpdates": "Автоматически проверять обновления Rinse",
+    "exclusionsTitle": "Исключённые папки",
+    "exclusionsHint": "Rinse никогда не сканирует и не чистит эти папки и всё, что внутри них.",
+    "exclusionsEmpty": "Исключённых папок нет.",
+    "exclusionsRemove": "Убрать",
+    "exclusionsRemoveLabel": "Убрать исключение {{path}}",
+    "exclusionsPlaceholder": "C:\\Путь\\к\\папке",
+    "exclusionsAdd": "Добавить",
+    "exclusionsBrowse": "Обзор…",
+    "exclusionsBrowseTitle": "Выберите папку-исключение",
+    "exclusionsError": {
+      "invalid": "Укажите абсолютный путь к папке, например C:\\Folder.",
+      "root": "Корень диска нельзя исключить.",
+      "duplicate": "Эта папка уже исключена."
+    }
+  },
+  "history": {
+    "open": "История",
+    "title": "История очисток",
+    "loading": "Загрузка…",
+    "empty": "Очисток ещё не было.",
+    "refresh": "Обновить",
+    "largeFilesLine": "Файлов в корзину: {{count}}, {{size}}",
+    "freedLine": "Освобождено: {{size}}",
+    "kind": {
+      "clean": "Вручную",
+      "auto_clean": "Автоочистка",
+      "large_files": "Большие файлы"
+    }
+  },
+  "tray": {
+    "open": "Открыть Rinse",
+    "scan": "Проверить мусор",
+    "quit": "Выход из Rinse",
+    "tooltipFound": "Rinse — найдено: {{size}}",
+    "tooltipClean": "Rinse — чисто"
+  },
+  "notifications": {
+    "junkFound": "Найдено мусора: {{size}}",
+    "autoCleaned": "Автоматически освобождено {{size}}",
+    "updaterAvailable": "Доступна версия Rinse {{version}}"
+  },
+  "errors": {
+    "details": "Подробнее",
+    "detailsTitle": "Подробности ошибки",
+    "internal": "Произошла внутренняя ошибка.",
+    "invalid_request": "Запрос пустой или некорректный.",
+    "job_already_running": "Другая проверка или очистка уже выполняется. Дождитесь её завершения.",
+    "elevation_cancelled": "Для продолжения нужно подтверждение администратора.",
+    "helper_unavailable": "Не удалось запустить привилегированный помощник.",
+    "io_failed": "Не удалось выполнить файловую операцию.",
+    "scan_failed": "Не удалось проверить категории.",
+    "clean_failed": "Не удалось выполнить очистку.",
+    "recycle_bin_failed": "Не удалось очистить корзину.",
+    "hibernation_failed": "Не удалось отключить гибернацию.",
+    "restore_points_failed": "Не удалось удалить старые точки восстановления.",
+    "windows_old_failed": "Не удалось удалить папки предыдущей установки Windows.",
+    "large_scan_failed": "Не удалось выполнить поиск больших файлов.",
+    "large_scan_cancelled": "Поиск отменён.",
+    "delete_to_recycle_bin_failed": "Не удалось переместить файл в корзину. Возможно, он занят или слишком велик для корзины.",
+    "path_not_allowed": "Операция с этим путём запрещена.",
+    "startup_write_failed": "Не удалось изменить запись автозагрузки.",
+    "startup_entry_not_found": "Запись автозагрузки не найдена.",
+    "autostart_failed": "Не удалось изменить автозапуск Rinse.",
+    "open_url_blocked": "Эта ссылка не разрешена."
+  }
+}
