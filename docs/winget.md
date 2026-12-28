@@ -3,7 +3,8 @@
 The winget package identifier is **`Korowin.Rinse`**. The manifest templates live in
 `packaging/winget/` and reference the per-machine NSIS installer published on GitHub Releases.
 Keep the winget `Scope: machine` in sync with `bundle.windows.nsis.installMode = "perMachine"` in
-`src-tauri/tauri.conf.json`.
+`src-tauri/tauri.conf.json`. The first manifest submission is in review at
+[microsoft/winget-pkgs#520020](https://github.com/microsoft/winget-pkgs/pull/520020).
 
 ## Submitting a manifest
 
@@ -65,8 +66,8 @@ installer URL. It uses the repository secret `WINGET_TOKEN` (classic personal ac
 the `public_repo` scope); without it the workflow only prints a notice.
 
 `wingetcreate update` looks up the current manifest in `microsoft/winget-pkgs`, so
-`Korowin.Rinse` must already be merged there. Until the first manifest PR is merged, update it
-manually in its fork branch.
+`Korowin.Rinse` must already be merged there. Until the first manifest PR is merged, submit new
+versions from `packaging/winget/` with `wingetcreate submit` (see above).
 
 ## Notes
 

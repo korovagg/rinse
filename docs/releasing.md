@@ -40,11 +40,11 @@ The version must be identical in four files (checked by `pnpm check:version`):
 2. Add a `CHANGELOG.md` section for the new version (the release workflow checks for it and
    prepends it to the draft release notes).
 3. Make sure `main` is green in CI.
-4. Tag and push (for example `v0.1.0`):
+4. Tag and push (for example `v0.2.0`):
 
    ```powershell
-   git tag v0.1.0
-   git push origin v0.1.0
+   git tag v0.2.0
+   git push origin v0.2.0
    ```
 
 5. Wait for the **Release** workflow to finish. It runs all checks, builds the NSIS installer with

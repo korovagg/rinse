@@ -1,5 +1,5 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.version.1.12.0.schema.json
-# Template: replace {{VERSION}} with the released version (without the leading "v"), e.g. 0.1.0.
+# Template: replace {{VERSION}} with the released version (without the leading "v"), e.g. 0.2.0.
 PackageIdentifier: Korowin.Rinse
 PackageVersion: "{{VERSION}}"
 DefaultLocale: en-US

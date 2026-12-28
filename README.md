@@ -34,7 +34,7 @@
 | Source | How to install |
 |---|---|
 | **GitHub Releases** (recommended) | Download `Rinse_<version>_x64-setup.exe` from the [latest release](https://github.com/korovagg/rinse/releases/latest) and run it. |
-| **winget** | `winget install Korowin.Rinse` (once the manifest is published; see [docs/winget.md](docs/winget.md)). |
+| **winget** | `winget install Korowin.Rinse` — the package manifest is in review at [microsoft/winget-pkgs#520020](https://github.com/microsoft/winget-pkgs/pull/520020). |
 
 The installer is per-machine: Rinse is installed to `C:\Program Files\Rinse` for all users, so the installer asks for administrator rights (UAC). The app itself runs as a normal user.
 
@@ -110,23 +110,23 @@ Cleaning, file search and startup management work completely offline. The Update
 <details>
 <summary>Tested configuration and known gaps</summary>
 
-Unit tests cover the cleanup core (path patterns, exclusions, measuring, tolerant deletion including locked files, read-only files and junctions, the helper protocol, history, the largest-files scanner and its truncation, startup blob encoding, command-line parsing, restore-point selection) and the UI (selection rules, Clean table, confirmation dialogs, Largest files tab, Startup tab, Settings dialog, i18n parity).
+Unit tests cover the cleanup core (path patterns, exclusions, measuring, tolerant deletion including locked files, read-only files and junctions, the helper protocol, history, the largest-files scanner and its truncation, startup blob encoding, command-line parsing, restore-point selection) and the UI (selection rules, Clean table, confirmation dialogs, Largest files tab, Startup tab, Settings dialog, toasts, modal presence, hotkeys, i18n parity).
 
 Checked on one physical PC (Windows 11 x64, Russian display language):
 
 - the app starts, scans user-level categories automatically, registers the tray icon and writes `logs\rinse.log`;
 - system and advanced categories through the elevated helper (UAC prompt per check or clean): measuring, a mixed user + system clean (~4.6 GB, with locked files reported as partial), Prefetch, `powercfg /h off` (hibernation file removed), old restore points (the newest copy kept), and history entries — all as designed; `Windows.old` was not present on the test PC;
 - switching a per-user Run entry (no UAC) and an all-users Run entry (through the helper, with UAC): the `StartupApproved` values and the UI switches matched and the entries were restored;
-- the background timer (`RINSE_BACKGROUND_INTERVAL_SECS` dev override): periodic user-level scan with the window hidden in the tray, shown in `history.json` as auto-clean runs; the Recycle Bin stayed untouched unless enabled;
+- background mode (`RINSE_BACKGROUND_INTERVAL_SECS` dev override): closing the window destroys WebView2 while `rinse.exe` stays in the tray, the last scan is cached for the recreated window, `--minimized` runs a silent startup scan, and the scheduled Rust tick scans, updates the tooltip and runs auto-clean (recorded in `history.json` as `auto_clean`, with the Recycle Bin untouched unless enabled);
 - largest files: ~2.03 million files on two fixed drives scanned in about 8 seconds, top 500 listed, a 150 MB file moved to the Recycle Bin and recorded in the history;
-- the ignored live tests for moving a file to the Recycle Bin and toggling a per-user Run entry.
+- the ignored live tests for moving a file to the Recycle Bin and toggling a per-user Run entry;
+- release pipeline (NSIS installer, updater signature, `latest.json`) and in-app self-updates on v0.1.0 and v0.2.0.
 
 Not verified on real hardware yet:
 
 - removing `Windows.old` / `$WINDOWS.~BT` (not present on the test PC) — covered by unit tests only;
-- notifications actually being displayed by Windows and autostart at sign-in (`HKCU\...\Run` with `--minimized`);
-- a clean Windows 10 machine and non-x64 builds;
-- the release pipeline (NSIS installer, updater signature, `latest.json`) and in-app self-updates.
+- Windows notification delivery and autostart at sign-in (`HKCU\...\Run` with `--minimized`);
+- a clean Windows 10 machine and non-x64 builds.
 
 If you run into a problem in one of these areas, open an issue with the relevant lines from `logs\rinse.log` (for the installer: `C:\Program Files\Rinse\logs\rinse.log`).
 
