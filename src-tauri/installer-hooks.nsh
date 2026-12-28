@@ -33,5 +33,10 @@ RinseHistoryExistsUpgrade:
 !macro NSIS_HOOK_PREUNINSTALL
 !macroend
 
+; The log and history are created after install, so the uninstaller does not know about them.
+; Remove them together with the now-empty installation folder.
 !macro NSIS_HOOK_POSTUNINSTALL
+  RMDir /r "$INSTDIR\logs"
+  Delete "$INSTDIR\history.json"
+  RMDir "$INSTDIR"
 !macroend
