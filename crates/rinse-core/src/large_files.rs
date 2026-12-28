@@ -993,10 +993,13 @@ mod tests {
             "verbatim prefix must be stripped: {text}"
         );
         assert!(text.ends_with("mixed Case Name.bin"));
+        // The verified path is the canonical long-name form: 8.3 names in the temp directory
+        // (for example RUNNER~1 on CI runners) are expanded.
+        let expected = canonical_to_normalized(&fs::canonicalize(&file).unwrap()).unwrap();
         assert_eq!(
             normalize_path(&text),
-            normalize_path(&file.to_string_lossy()),
-            "the verified path points at the same file"
+            Some(expected),
+            "the verified path points at the same file in canonical form"
         );
     }
 
