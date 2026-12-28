@@ -4,7 +4,7 @@
   <p><strong>A lightweight Windows cleanup utility.</strong></p>
   <p>
     <a href="https://github.com/korovagg/rinse/releases/latest"><img src="https://img.shields.io/github/v/release/korovagg/rinse?style=flat-square&label=release" alt="Latest release"></a>
-    <a href="LICENSE"><img src="https://img.shields.io/github/license/korovagg/rinse?style=flat-square&label=License: MIT" alt="License: MIT"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/github/license/korovagg/rinse?style=flat-square" alt="License: MIT"></a>
     <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=flat-square" alt="Windows 10 and 11">
     <img src="https://img.shields.io/badge/Rust%20%C2%B7%20Tauri%202-000000?style=flat-square&logo=tauri&logoColor=FFC131" alt="Rust and Tauri 2">
     <img src="https://img.shields.io/badge/telemetry-none-16a34a?style=flat-square" alt="No telemetry">
