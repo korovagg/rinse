@@ -30,10 +30,12 @@ import {
 } from "../lib/ipc";
 import { LARGE_THRESHOLD_OPTIONS } from "../lib/preferences";
 import { matchesQuery } from "../lib/search";
+import { applyDirection, compareText, nextSort, type SortState } from "../lib/sort";
 import { DismissButton } from "./DismissButton";
 import { ErrorText } from "./ErrorText";
 import { Modal } from "./Modal";
 import { SelectAllCheckbox } from "./SelectAllCheckbox";
+import { SortHeader } from "./SortHeader";
 
 export interface LargeFilesHandle {
   /** Starts a new scan (used by the header's primary button). */
@@ -51,6 +53,7 @@ interface LargeFilesTabProps {
 }
 
 type Phase = "idle" | "scanning" | "results";
+type LargeSortKey = "name" | "size" | "modified";
 
 function splitPath(path: string): { name: string; dir: string } {
   const index = Math.max(path.lastIndexOf("\\"), path.lastIndexOf("/"));
@@ -58,6 +61,24 @@ function splitPath(path: string): { name: string; dir: string } {
     return { name: path, dir: "" };
   }
   return { name: path.slice(index + 1), dir: path.slice(0, index) };
+}
+
+function FolderIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="15"
+      height="15"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+    </svg>
+  );
 }
 
 interface ConfirmDeleteDialogProps {
@@ -126,6 +147,14 @@ export const LargeFilesTab = forwardRef<LargeFilesHandle, LargeFilesTabProps>(fu
   const [deleting, setDeleting] = useState(false);
   const [deleteSummary, setDeleteSummary] = useState<LargeDeleteSummary | null>(null);
   const [actionError, setActionError] = useState<AppError | null>(null);
+  const [sort, setSort] = useState<SortState<LargeSortKey> | null>({
+    key: "size",
+    direction: "desc",
+  });
+
+  const onSort = useCallback((key: LargeSortKey) => {
+    setSort((current) => nextSort(current, key, key === "name" ? "asc" : "desc"));
+  }, []);
 
   const scanning = phase === "scanning";
 
@@ -201,7 +230,43 @@ export const LargeFilesTab = forwardRef<LargeFilesHandle, LargeFilesTabProps>(fu
     [selectedFiles],
   );
 
-  const selectablePaths = useMemo(() => filtered.map((file) => file.path), [filtered]);
+  // Sorting applies to the filtered rows; files without a modification date stay last.
+  const sortedFiles = useMemo(() => {
+    if (!sort) {
+      return filtered;
+    }
+    const items = [...filtered];
+    items.sort((left, right) => {
+      let result = 0;
+      if (sort.key === "name") {
+        result = compareText(splitPath(left.path).name, splitPath(right.path).name);
+        if (result === 0) {
+          result = compareText(left.path, right.path);
+        }
+      } else if (sort.key === "size") {
+        result = left.sizeBytes - right.sizeBytes;
+        if (result === 0) {
+          result = compareText(left.path, right.path);
+        }
+      } else {
+        const a = left.modified ?? "";
+        const b = right.modified ?? "";
+        if (!a && !b) {
+          result = 0;
+        } else if (!a) {
+          return 1;
+        } else if (!b) {
+          return -1;
+        } else {
+          result = a < b ? -1 : a > b ? 1 : 0;
+        }
+      }
+      return applyDirection(result, sort.direction);
+    });
+    return items;
+  }, [filtered, sort]);
+
+  const selectablePaths = useMemo(() => sortedFiles.map((file) => file.path), [sortedFiles]);
   const selectedVisible = selectablePaths.filter((path) => selected.has(path)).length;
   const allSelected = selectablePaths.length > 0 && selectedVisible === selectablePaths.length;
 
@@ -451,16 +516,34 @@ export const LargeFilesTab = forwardRef<LargeFilesHandle, LargeFilesTabProps>(fu
                             onChange={(checked) => toggleMany(selectablePaths, checked)}
                           />
                         </th>
-                        <th className="col-name">{t("large.table.file")}</th>
-                        <th className="col-size cell-right">{t("large.table.size")}</th>
-                        <th className="col-modified">{t("large.table.modified")}</th>
+                        <SortHeader
+                          column="name"
+                          label={t("large.table.file")}
+                          className="col-name"
+                          sort={sort}
+                          onSort={onSort}
+                        />
+                        <SortHeader
+                          column="size"
+                          label={t("large.table.size")}
+                          className="col-size cell-right th-sort-end"
+                          sort={sort}
+                          onSort={onSort}
+                        />
+                        <SortHeader
+                          column="modified"
+                          label={t("large.table.modified")}
+                          className="col-modified"
+                          sort={sort}
+                          onSort={onSort}
+                        />
                         <th className="col-reveal">
                           <span className="sr-only">{t("large.table.actions")}</span>
                         </th>
                       </tr>
                     </thead>
                     <tbody>
-                      {filtered.map((file) => {
+                      {sortedFiles.map((file) => {
                         const parts = splitPath(file.path);
                         const checked = selected.has(file.path);
                         return (
@@ -493,10 +576,12 @@ export const LargeFilesTab = forwardRef<LargeFilesHandle, LargeFilesTabProps>(fu
                             <td className="col-reveal">
                               <button
                                 type="button"
-                                className="link-btn"
+                                className="btn btn-secondary btn-sm btn-icon"
                                 onClick={() => showInExplorer(file.path)}
+                                aria-label={t("large.showInExplorer")}
+                                title={t("large.showInExplorer")}
                               >
-                                {t("large.showInExplorer")}
+                                <FolderIcon />
                               </button>
                             </td>
                           </tr>

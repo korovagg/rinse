@@ -11,8 +11,10 @@ import {
   type StartupEntry,
 } from "../lib/ipc";
 import { matchesQuery } from "../lib/search";
+import { applyDirection, compareText, nextSort, type SortState } from "../lib/sort";
 import { DismissButton } from "./DismissButton";
 import { ErrorText } from "./ErrorText";
+import { SortHeader } from "./SortHeader";
 import { Switch } from "./Switch";
 
 export interface StartupHandle {
@@ -31,6 +33,8 @@ function entryKey(entry: StartupEntry): string {
   return `${entry.source}::${entry.name}`;
 }
 
+type StartupSortKey = "name" | "location" | "state";
+
 /**
  * Startup entries from the registry Run keys and both Startup folders. Switches write the same
  * StartupApproved value Task Manager writes; entries are never deleted. Machine-wide entries ask
@@ -48,6 +52,11 @@ export const StartupTab = forwardRef<StartupHandle, StartupTabProps>(function St
   const [toggling, setToggling] = useState<Set<string>>(new Set());
   const [error, setError] = useState<AppError | null>(null);
   const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<SortState<StartupSortKey> | null>(null);
+
+  const onSort = useCallback((key: StartupSortKey) => {
+    setSort((current) => nextSort(current, key, "asc"));
+  }, []);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -109,6 +118,33 @@ export const StartupTab = forwardRef<StartupHandle, StartupTabProps>(function St
       matchesQuery([entry.name, entry.command, entry.executable, entry.source], query),
     );
   }, [entries, query]);
+
+  // Without an explicit sort the backend order is kept (grouped by location, alphabetical).
+  const rows = useMemo(() => {
+    if (!sort) {
+      return filtered;
+    }
+    const items = [...filtered];
+    items.sort((left, right) => {
+      let result = 0;
+      if (sort.key === "name") {
+        result = compareText(left.name, right.name);
+      } else if (sort.key === "location") {
+        result = compareText(
+          t(`startup.source.${left.source}`),
+          t(`startup.source.${right.source}`),
+        );
+      } else {
+        // Enabled entries first in ascending order.
+        result = Number(right.enabled) - Number(left.enabled);
+      }
+      if (result === 0) {
+        result = compareText(left.name, right.name);
+      }
+      return applyDirection(result, sort.direction);
+    });
+    return items;
+  }, [filtered, sort, t]);
 
   return (
     <div className="tabpanel">
@@ -174,13 +210,31 @@ export const StartupTab = forwardRef<StartupHandle, StartupTabProps>(function St
                 <table className="items-table startup-table">
                   <thead>
                     <tr>
-                      <th className="col-name">{t("startup.table.name")}</th>
-                      <th className="col-location">{t("startup.table.location")}</th>
-                      <th className="col-switch">{t("startup.table.state")}</th>
+                      <SortHeader
+                        column="name"
+                        label={t("startup.table.name")}
+                        className="col-name"
+                        sort={sort}
+                        onSort={onSort}
+                      />
+                      <SortHeader
+                        column="location"
+                        label={t("startup.table.location")}
+                        className="col-location"
+                        sort={sort}
+                        onSort={onSort}
+                      />
+                      <SortHeader
+                        column="state"
+                        label={t("startup.table.state")}
+                        className="col-switch"
+                        sort={sort}
+                        onSort={onSort}
+                      />
                     </tr>
                   </thead>
                   <tbody>
-                    {filtered.map((entry) => {
+                    {rows.map((entry) => {
                       const key = entryKey(entry);
                       const machine = isMachineStartupSource(entry.source);
                       const working = toggling.has(key);

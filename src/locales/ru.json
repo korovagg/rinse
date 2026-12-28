@@ -2,7 +2,7 @@
   "meta": { "locale": "ru" },
   "app": {
     "name": "Rinse",
-    "tagline": "Простая очистка Windows."
+    "tagline": "Чистый компьютер, ничего лишнего."
   },
   "actions": {
     "check": "Проверить",
@@ -216,6 +216,9 @@
   },
   "search": {
     "clear": "Очистить фильтр"
+  },
+  "table": {
+    "sortBy": "Сортировать по: {{column}}"
   },
   "updater": {
     "available": "Доступна версия Rinse {{version}}.",

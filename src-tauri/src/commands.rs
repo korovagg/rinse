@@ -365,6 +365,11 @@ pub async fn delete_large_files(
 }
 
 /// Opens Explorer with the given file selected, or opens the folder itself.
+///
+/// `explorer.exe` parses its own command line and does not understand Rust's backslash-escaped
+/// quotes: passing `/select,"C:\path\file.bin"` through `.arg()` made Explorer fall back to the
+/// Documents folder. The switches are therefore appended to the raw command line exactly as
+/// Explorer documents them.
 #[tauri::command]
 pub fn reveal_path(path: String) -> Result<(), AppError> {
     let target = PathBuf::from(&path);
@@ -374,17 +379,26 @@ pub fn reveal_path(path: String) -> Result<(), AppError> {
             format!("path does not exist: {path}"),
         ));
     }
-    let arg = if target.is_file() {
-        format!("/select,\"{}\"", target.display())
-    } else {
-        target.display().to_string()
-    };
-    std::process::Command::new("explorer.exe")
-        .arg(arg)
-        .spawn()
-        .map_err(|err| {
-            AppError::with_detail(ErrorCode::IoFailed, format!("cannot open Explorer: {err}"))
-        })?;
+    let mut command = std::process::Command::new("explorer.exe");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+
+        // Verbatim paths (`\\?\C:\…`) are not understood by Explorer: strip the prefix.
+        let display = path.strip_prefix(r"\\?\").unwrap_or(&path);
+        if target.is_file() {
+            command.raw_arg(format!("/select,\"{display}\""));
+        } else {
+            command.raw_arg(format!("\"{display}\""));
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        command.arg(&target);
+    }
+    command.spawn().map_err(|err| {
+        AppError::with_detail(ErrorCode::IoFailed, format!("cannot open Explorer: {err}"))
+    })?;
     Ok(())
 }
 

@@ -145,6 +145,74 @@ describe("LargeFilesTab", () => {
     expect(await screen.findByText("The large file search failed.")).toBeInTheDocument();
   });
 
+  it("sorts by file name, size and modification date from the column headers", async () => {
+    const user = userEvent.setup();
+    const sortResult: LargeScanResult = {
+      files: [
+        { path: "C:\\data\\b-file.bin", sizeBytes: 500, modified: "2026-03-01T10:00:00Z" },
+        { path: "C:\\data\\c-file.bin", sizeBytes: 100, modified: "2026-01-01T10:00:00Z" },
+        { path: "C:\\data\\a-file.bin", sizeBytes: 300, modified: null },
+      ],
+      totalFound: 3,
+      totalBytes: 900,
+      scannedFiles: 3,
+      truncated: false,
+    };
+    vi.mocked(scanLargeFiles).mockResolvedValue(sortResult);
+    renderTab();
+
+    const rowNames = () =>
+      Array.from(document.querySelectorAll(".large-table tbody .item-name")).map(
+        (element) => element.textContent,
+      );
+    const ariaSort = (columnLabel: string) =>
+      screen
+        .getByRole("button", { name: `Sort by ${columnLabel}` })
+        .closest("th")
+        ?.getAttribute("aria-sort");
+
+    await user.click(screen.getAllByRole("button", { name: "Find large files" })[0]);
+    await screen.findByText("b-file.bin");
+    // Default order: largest files first.
+    expect(rowNames()).toEqual(["b-file.bin", "a-file.bin", "c-file.bin"]);
+    expect(ariaSort("Size")).toBe("descending");
+
+    // Name: ascending first, descending on the second click.
+    await user.click(screen.getByRole("button", { name: "Sort by File" }));
+    expect(rowNames()).toEqual(["a-file.bin", "b-file.bin", "c-file.bin"]);
+    expect(ariaSort("File")).toBe("ascending");
+    await user.click(screen.getByRole("button", { name: "Sort by File" }));
+    expect(rowNames()).toEqual(["c-file.bin", "b-file.bin", "a-file.bin"]);
+    expect(ariaSort("File")).toBe("descending");
+
+    // Size: largest first on the first click, smallest first on the second.
+    await user.click(screen.getByRole("button", { name: "Sort by Size" }));
+    expect(rowNames()).toEqual(["b-file.bin", "a-file.bin", "c-file.bin"]);
+    expect(ariaSort("Size")).toBe("descending");
+    await user.click(screen.getByRole("button", { name: "Sort by Size" }));
+    expect(rowNames()).toEqual(["c-file.bin", "a-file.bin", "b-file.bin"]);
+    expect(ariaSort("Size")).toBe("ascending");
+
+    // Modified: newest first, files without a date always last.
+    await user.click(screen.getByRole("button", { name: "Sort by Modified" }));
+    expect(rowNames()).toEqual(["b-file.bin", "c-file.bin", "a-file.bin"]);
+    expect(ariaSort("Modified")).toBe("descending");
+    await user.click(screen.getByRole("button", { name: "Sort by Modified" }));
+    expect(rowNames()).toEqual(["c-file.bin", "b-file.bin", "a-file.bin"]);
+    expect(ariaSort("Modified")).toBe("ascending");
+  });
+
+  it("uses a real button for Show in Explorer", async () => {
+    const user = userEvent.setup();
+    vi.mocked(scanLargeFiles).mockResolvedValue(scanResult);
+    renderTab();
+    await user.click(screen.getAllByRole("button", { name: "Find large files" })[0]);
+    await screen.findByText("movie.mkv");
+    const reveal = screen.getAllByRole("button", { name: "Show in Explorer" })[0];
+    expect(reveal).toHaveClass("btn");
+    expect(reveal).toHaveAttribute("title", "Show in Explorer");
+  });
+
   it("shows the empty result message when nothing is found", async () => {
     const user = userEvent.setup();
     vi.mocked(scanLargeFiles).mockResolvedValue({

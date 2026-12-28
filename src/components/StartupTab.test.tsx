@@ -106,6 +106,45 @@ describe("StartupTab", () => {
     expect(updater).toHaveAttribute("aria-checked", "true");
   });
 
+  it("sorts by name, location and state from the column headers", async () => {
+    const user = userEvent.setup();
+    vi.mocked(listStartup).mockResolvedValue(entries);
+    renderTab();
+    await screen.findByText("OneDrive");
+
+    const switchNames = () =>
+      screen
+        .getAllByRole("switch")
+        .map((element) => (element.getAttribute("aria-label") ?? "").replace("Enable or disable ", ""));
+    const headerState = (columnLabel: string) =>
+      screen
+        .getByRole("button", { name: `Sort by ${columnLabel}` })
+        .closest("th")
+        ?.getAttribute("aria-sort");
+
+    // Backend order first: grouped by location.
+    expect(switchNames()).toEqual(["OneDrive", "Updater", "notes.lnk"]);
+
+    await user.click(screen.getByRole("button", { name: "Sort by Name and command" }));
+    expect(switchNames()).toEqual(["notes.lnk", "OneDrive", "Updater"]);
+    expect(headerState("Name and command")).toBe("ascending");
+    await user.click(screen.getByRole("button", { name: "Sort by Name and command" }));
+    expect(switchNames()).toEqual(["Updater", "OneDrive", "notes.lnk"]);
+    expect(headerState("Name and command")).toBe("descending");
+
+    await user.click(screen.getByRole("button", { name: "Sort by Location" }));
+    expect(switchNames()).toEqual(["Updater", "OneDrive", "notes.lnk"]);
+    expect(headerState("Location")).toBe("ascending");
+
+    // State ascending puts enabled entries first.
+    await user.click(screen.getByRole("button", { name: "Sort by State" }));
+    expect(switchNames()).toEqual(["OneDrive", "Updater", "notes.lnk"]);
+    expect(headerState("State")).toBe("ascending");
+    await user.click(screen.getByRole("button", { name: "Sort by State" }));
+    expect(switchNames()).toEqual(["notes.lnk", "Updater", "OneDrive"]);
+    expect(headerState("State")).toBe("descending");
+  });
+
   it("filters entries by name or command", async () => {
     const user = userEvent.setup();
     vi.mocked(listStartup).mockResolvedValue(entries);

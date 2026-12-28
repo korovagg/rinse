@@ -2,7 +2,7 @@
   "meta": { "locale": "en" },
   "app": {
     "name": "Rinse",
-    "tagline": "Windows cleanup, kept simple."
+    "tagline": "Clean PC, nothing extra."
   },
   "actions": {
     "check": "Scan for junk",
@@ -216,6 +216,9 @@
   },
   "search": {
     "clear": "Clear filter"
+  },
+  "table": {
+    "sortBy": "Sort by {{column}}"
   },
   "updater": {
     "available": "Rinse {{version}} is available.",
