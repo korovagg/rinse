@@ -8,7 +8,8 @@ use crate::delete::{delete_dir_contents, CleanOutcome, DeleteOptions};
 use crate::errors::{AppError, AppResult, ErrorCode};
 use crate::hibernation::system_drive;
 use crate::process;
-use crate::scan::measure_dir;
+use crate::scan::measure_dir_with_control;
+use crate::state::ControlFlags;
 
 /// Folder names on the system drive that belong to a previous Windows installation or upgrade.
 pub const WINDOWS_OLD_DIRS: [&str; 3] = ["Windows.old", "$WINDOWS.~BT", "$WINDOWS.~WS"];
@@ -36,8 +37,13 @@ pub fn existing_dirs(env: &dyn Fn(&str) -> Option<String>) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Total size and file count of the existing folders; `None` when there are none.
-pub fn query(env: &dyn Fn(&str) -> Option<String>, exclusions: &[String]) -> Option<(u64, u64)> {
+/// Total size and file count of the existing folders; `None` when there are none. Returns `None`
+/// early when the scan is cancelled between entries.
+pub fn query(
+    env: &dyn Fn(&str) -> Option<String>,
+    exclusions: &[String],
+    control: &ControlFlags,
+) -> Option<(u64, u64)> {
     let dirs = existing_dirs(env);
     if dirs.is_empty() {
         return None;
@@ -45,9 +51,13 @@ pub fn query(env: &dyn Fn(&str) -> Option<String>, exclusions: &[String]) -> Opt
     let mut bytes = 0u64;
     let mut files = 0u64;
     for dir in dirs {
-        let (dir_bytes, dir_files) = measure_dir(&dir, exclusions, &[], 0);
+        let (dir_bytes, dir_files, cancelled) =
+            measure_dir_with_control(&dir, exclusions, &[], 0, control);
         bytes += dir_bytes;
         files += dir_files;
+        if cancelled {
+            return None;
+        }
     }
     Some((bytes, files))
 }
@@ -84,6 +94,9 @@ pub fn clean(
             exclusions,
             min_age: Duration::ZERO,
             skip_name_parts: &[],
+            // Deleting a previous Windows installation is one dangerous operation: finish it
+            // once started, never pause or cancel mid-way.
+            cancel: None,
         };
         outcome.add(delete_dir_contents(&dir, &options));
         if dir.is_dir() {

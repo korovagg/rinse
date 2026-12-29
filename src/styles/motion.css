@@ -1,0 +1,481 @@
+/* Floating toasts */
+
+.toasts {
+  position: fixed;
+  right: 20px;
+  bottom: 112px;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  width: min(380px, calc(100vw - 40px));
+  pointer-events: none;
+}
+
+.toast {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 12px 13px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--panel-raised);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(12px);
+  font-size: 13px;
+  pointer-events: auto;
+  animation: toast-in 0.22s var(--ease-out) backwards;
+}
+
+.toast-leaving {
+  animation: toast-out 0.16s ease-in forwards;
+  pointer-events: none;
+}
+
+.toast-progress {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 2px;
+  transform-origin: left;
+  background: var(--accent);
+  animation: toast-progress linear forwards;
+}
+
+.toast-ok .toast-progress {
+  background: var(--good);
+}
+
+.toast-info .toast-progress {
+  background: var(--accent);
+}
+
+.toast-warn .toast-progress {
+  background: var(--warn);
+}
+
+.toast-bad .toast-progress {
+  background: var(--bad);
+}
+
+.toast-ok {
+  border-left: 3px solid var(--good);
+}
+
+.toast-info {
+  border-left: 3px solid var(--accent);
+}
+
+.toast-warn {
+  border-left: 3px solid var(--warn);
+}
+
+.toast-bad {
+  border-left: 3px solid var(--bad);
+}
+
+.toast-icon {
+  display: inline-flex;
+  margin-top: 1px;
+  flex: none;
+  color: var(--accent);
+}
+
+.toast-ok .toast-icon {
+  color: var(--good);
+}
+
+.toast-warn .toast-icon {
+  color: var(--warn);
+}
+
+.toast-bad .toast-icon {
+  color: var(--bad);
+}
+
+.toast-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.toast-line {
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.toast-close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: -2px -4px 0 0;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) ease,
+    color var(--dur-fast) ease,
+    transform var(--dur-fast) var(--ease-out);
+}
+
+.toast-close:hover {
+  background: rgba(148, 163, 184, 0.14);
+  color: var(--text);
+  transform: scale(1.08);
+}
+
+.toast-close:active {
+  transform: scale(0.92);
+}
+
+/* Animations (transform/opacity/colour only) */
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.82);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes slide-down {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes banner-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes row-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes accent-grow {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes status-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes drawer-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes count-pop {
+  from {
+    opacity: 0.4;
+    transform: scale(0.78);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes segment-pop {
+  from {
+    transform: scale(0.94);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+@keyframes bar-shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes bar-indeterminate {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(150%);
+  }
+}
+
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes modal-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes toast-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateX(24px) scale(0.98);
+  }
+}
+
+@keyframes toast-progress {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Narrow windows */
+
+@media (max-width: 860px) {
+  .header {
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 14px 16px 10px;
+  }
+
+  .header-actions {
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .tabsbar {
+    padding: 4px 16px 10px;
+  }
+
+  .search {
+    flex: 1 1 240px;
+  }
+
+  .banners {
+    padding: 0 16px;
+  }
+
+  .tabpanel-scroll {
+    padding: 12px 16px 14px;
+  }
+
+  .actionbar {
+    flex-wrap: wrap;
+    padding: 10px 16px 6px;
+  }
+
+  .footer {
+    padding: 2px 16px 8px;
+    flex-wrap: wrap;
+  }
+
+  .logdrawer {
+    padding: 8px 16px 0;
+  }
+
+  .clean-table .col-clean-status {
+    width: 184px;
+  }
+
+  .large-table .col-modified {
+    width: 130px;
+  }
+
+  .startup-table .col-location {
+    width: 180px;
+  }
+
+  .toasts {
+    right: 12px;
+    bottom: 132px;
+  }
+}
+
+@media (max-width: 780px) {
+  .search {
+    flex-basis: 100%;
+  }
+
+  .brand p {
+    display: none;
+  }
+
+  .items-table th,
+  .items-table td {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+
+  .clean-table .col-size,
+  .large-table .col-size {
+    width: 110px;
+  }
+
+  .clean-table .col-clean-status {
+    width: 168px;
+  }
+
+  .large-table .col-modified {
+    width: 118px;
+  }
+
+  .startup-table .col-location {
+    width: 150px;
+  }
+}
+
+/* Theme switching cross-fade (View Transitions API, progressive enhancement). */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 180ms;
+  animation-timing-function: ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .spinner {
+    animation: spin 2.4s linear infinite !important;
+  }
+
+  .btn-icon-spin {
+    animation: none !important;
+  }
+
+  .btn-spinner {
+    animation: none !important;
+    border-right-color: currentColor;
+    opacity: 0.6;
+  }
+
+  .bar-indeterminate {
+    animation: none !important;
+    width: 100%;
+    transform: none;
+  }
+
+  .toast-progress,
+  .bar-fill::after {
+    display: none;
+  }
+}

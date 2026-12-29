@@ -1,0 +1,495 @@
+/* ------------------------------------------------------------------------------------------- */
+/* Clean, largest files and startup tabs                                                       */
+/* ------------------------------------------------------------------------------------------- */
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.cell-right {
+  text-align: right;
+}
+
+.clean-table .col-size,
+.large-table .col-size {
+  width: 132px;
+}
+
+.clean-table .col-clean-status {
+  width: 212px;
+}
+
+.large-table .col-modified {
+  width: 150px;
+}
+
+.large-table .col-reveal {
+  width: 58px;
+  text-align: center;
+}
+
+.th-sort-end {
+  text-align: right;
+}
+
+.th-sort-end .th-sort {
+  justify-content: flex-end;
+  width: 100%;
+}
+
+.startup-table .col-location {
+  width: 220px;
+}
+
+.startup-table .col-switch {
+  width: 132px;
+}
+
+.item-desc {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.item-hint {
+  margin-top: 3px;
+  color: var(--warn);
+  font-size: 12px;
+}
+
+.badge-system {
+  border-color: var(--info-border);
+  background: var(--info-bg);
+  color: var(--info);
+}
+
+.badge-advanced {
+  border-color: var(--warn-border);
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.badge-machine {
+  border-color: var(--warn-border);
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.item-name .badge,
+.confirm-name .badge {
+  margin-left: 8px;
+  vertical-align: 1px;
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.section-head-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.section-title {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.section-hint {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.section-action {
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.section-elevated td {
+  padding: 12px 10px;
+}
+
+.elevated-prompt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.elevated-prompt .section-hint {
+  margin-top: 3px;
+  max-width: 520px;
+  white-space: normal;
+}
+
+.row-current .item-desc,
+.row-current .item-hint {
+  opacity: 0.75;
+}
+
+/* Confirmation dialogs */
+
+.confirm-modal {
+  width: min(520px, 100%);
+}
+
+.confirm-list {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--panel-2);
+}
+
+.confirm-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  animation: fade-up 0.2s var(--ease-out) backwards;
+}
+
+.confirm-row:nth-child(2) {
+  animation-delay: 15ms;
+}
+
+.confirm-row:nth-child(3) {
+  animation-delay: 30ms;
+}
+
+.confirm-row:nth-child(4) {
+  animation-delay: 45ms;
+}
+
+.confirm-row:first-child {
+  border-top: none;
+}
+
+.confirm-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.confirm-path {
+  font-family: "Cascadia Mono", "Consolas", ui-monospace, monospace;
+  font-size: 12px;
+}
+
+.confirm-size {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.confirm-warnings {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--warn-border);
+  border-radius: 10px;
+  background: var(--warn-bg);
+  color: var(--warn);
+  font-size: 12.5px;
+}
+
+.confirm-warnings-title {
+  margin-bottom: 4px;
+  font-weight: 700;
+}
+
+.confirm-warnings ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.confirm-warnings li + li {
+  margin-top: 4px;
+}
+
+.confirm-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 2px;
+  font-size: 14px;
+}
+
+.confirm-total strong {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Largest files tab */
+
+.large-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.large-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.large-summary .muted {
+  font-weight: 500;
+  font-size: 12px;
+}
+
+.large-search {
+  flex: 0 1 300px;
+  margin-bottom: 0;
+}
+
+.large-current-dir {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+  font-family: "Cascadia Mono", "Consolas", ui-monospace, monospace;
+  font-size: 11.5px;
+}
+
+.large-dir {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inline-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.failure-list {
+  margin: 2px 0 0;
+  padding-left: 18px;
+}
+
+.failure-path {
+  font-family: "Cascadia Mono", "Consolas", ui-monospace, monospace;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+/* Startup tab */
+
+.startup-hint {
+  flex: 1 1 320px;
+  margin: 0;
+}
+
+.startup-command {
+  font-family: "Cascadia Mono", "Consolas", ui-monospace, monospace;
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+
+.row-disabled .item-name {
+  color: var(--muted);
+}
+
+.row-disabled .startup-command {
+  opacity: 0.7;
+}
+
+.switch-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.status-cancelled {
+  border-color: var(--border);
+  background: var(--panel-2);
+}
+
+.history-tags {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: none;
+}
+
+/* Settings export/import */
+
+.settings-footer {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.settings-import-card {
+  margin-top: 12px;
+}
+
+.settings-import-text {
+  width: 100%;
+  margin: 6px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--text);
+  font-family: "Cascadia Mono", "Consolas", "SFMono-Regular", monospace;
+  font-size: 12px;
+  resize: vertical;
+}
+
+.settings-import-text:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.settings-import-error {
+  margin: 0 0 8px;
+  color: var(--bad);
+  font-size: 12px;
+}
+
+.settings-import-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.settings-notice {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--good-border);
+  border-radius: 8px;
+  background: var(--good-bg);
+  color: var(--good);
+  font-size: 12px;
+  animation: fade-up 0.2s var(--ease-out) backwards;
+}
+
+.settings-notice-bad {
+  border-color: var(--bad-border);
+  background: var(--bad-bg);
+  color: var(--bad);
+}
+
+/* Accessibility: keep controls visible and distinguishable in Windows High Contrast mode. */
+@media (forced-colors: active) {
+  .toggle-track,
+  .toggle-thumb,
+  .toggle input:checked + .toggle-track,
+  .switch,
+  .switch-thumb,
+  .switch-on::before,
+  .segment,
+  .segment-active,
+  .pill,
+  .badge,
+  .tab,
+  .tab-active,
+  .search-input,
+  .settings-select,
+  .settings-import-text {
+    forced-color-adjust: auto;
+  }
+
+  .toggle input:checked + .toggle-track::before {
+    background: Highlight;
+    opacity: 1;
+  }
+
+  .toggle input:checked + .toggle-track .toggle-thumb {
+    background: HighlightText;
+  }
+
+  .toggle input:focus-visible + .toggle-track,
+  .switch:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  .switch-on::before {
+    background: Highlight;
+    opacity: 1;
+  }
+
+  .switch-on .switch-thumb {
+    background: HighlightText;
+  }
+
+  .btn:focus-visible,
+  .bar-link:focus-visible,
+  .link-btn:focus-visible,
+  .tab:focus-visible,
+  .segment:focus-visible,
+  .section-toggle:focus-visible,
+  .th-sort:focus-visible,
+  .setting-check input:focus-visible,
+  .items-table input:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  .btn,
+  .settings-select,
+  .search-input,
+  .settings-import-text {
+    border: 1px solid ButtonText;
+  }
+
+  .btn-primary,
+  .btn-warn,
+  .segment-active,
+  .tab-active {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+    border-color: Highlight;
+  }
+}
+

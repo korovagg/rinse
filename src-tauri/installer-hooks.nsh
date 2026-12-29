@@ -1,6 +1,7 @@
 ; Installer hooks for Rinse.
-; The UI runs non-elevated, so the logs folder and the local history next to the executable
-; must be writable by Users. S-1-5-32-545 is BUILTIN\Users (locale-independent SID).
+; The UI runs non-elevated, so the logs folder, the Rust-owned settings/notification state and
+; the local history next to the executable must be writable by Users. S-1-5-32-545 is
+; BUILTIN\Users (locale-independent SID).
 
 !macro NSIS_HOOK_PREINSTALL
 !macroend
@@ -14,12 +15,18 @@
     FileClose $0
 RinseHistoryExistsInstall:
   nsExec::ExecToLog 'icacls "$INSTDIR\history.json" /grant *S-1-5-32-545:M /C'
-  IfFileExists "$INSTDIR\background.json" RinseBackgroundExistsInstall
-    FileOpen $0 "$INSTDIR\background.json" w
+  IfFileExists "$INSTDIR\settings.json" RinseSettingsExistsInstall
+    FileOpen $0 "$INSTDIR\settings.json" w
     FileWrite $0 "{}"
     FileClose $0
-RinseBackgroundExistsInstall:
-  nsExec::ExecToLog 'icacls "$INSTDIR\background.json" /grant *S-1-5-32-545:M /C'
+RinseSettingsExistsInstall:
+  nsExec::ExecToLog 'icacls "$INSTDIR\settings.json" /grant *S-1-5-32-545:M /C'
+  IfFileExists "$INSTDIR\notifications.json" RinseNotificationsExistsInstall
+    FileOpen $0 "$INSTDIR\notifications.json" w
+    FileWrite $0 "{}"
+    FileClose $0
+RinseNotificationsExistsInstall:
+  nsExec::ExecToLog 'icacls "$INSTDIR\notifications.json" /grant *S-1-5-32-545:M /C'
 !macroend
 
 !macro NSIS_HOOK_PREUPGRADE
@@ -34,22 +41,31 @@ RinseBackgroundExistsInstall:
     FileClose $0
 RinseHistoryExistsUpgrade:
   nsExec::ExecToLog 'icacls "$INSTDIR\history.json" /grant *S-1-5-32-545:M /C'
-  IfFileExists "$INSTDIR\background.json" RinseBackgroundExistsUpgrade
-    FileOpen $0 "$INSTDIR\background.json" w
+  IfFileExists "$INSTDIR\settings.json" RinseSettingsExistsUpgrade
+    FileOpen $0 "$INSTDIR\settings.json" w
     FileWrite $0 "{}"
     FileClose $0
-RinseBackgroundExistsUpgrade:
-  nsExec::ExecToLog 'icacls "$INSTDIR\background.json" /grant *S-1-5-32-545:M /C'
+RinseSettingsExistsUpgrade:
+  nsExec::ExecToLog 'icacls "$INSTDIR\settings.json" /grant *S-1-5-32-545:M /C'
+  IfFileExists "$INSTDIR\notifications.json" RinseNotificationsExistsUpgrade
+    FileOpen $0 "$INSTDIR\notifications.json" w
+    FileWrite $0 "{}"
+    FileClose $0
+RinseNotificationsExistsUpgrade:
+  nsExec::ExecToLog 'icacls "$INSTDIR\notifications.json" /grant *S-1-5-32-545:M /C'
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL
 !macroend
 
-; The log, history and background preferences are created after install, so the uninstaller does
-; not know about them. Remove them together with the now-empty installation folder.
+; The log, history, settings, notification state and legacy background preferences are created
+; after install, so the uninstaller does not know about them. Remove them together with the
+; now-empty installation folder.
 !macro NSIS_HOOK_POSTUNINSTALL
   RMDir /r "$INSTDIR\logs"
   Delete "$INSTDIR\history.json"
+  Delete "$INSTDIR\settings.json"
+  Delete "$INSTDIR\notifications.json"
   Delete "$INSTDIR\background.json"
   RMDir "$INSTDIR"
 !macroend

@@ -1,0 +1,376 @@
+{
+  "meta": { "locale": "fr" },
+  "app": {
+    "name": "Rinse",
+    "tagline": "PC propre, rien de plus."
+  },
+  "actions": {
+    "check": "Analyser le PC",
+    "checking": "Analyse…",
+    "findFiles": "Rechercher les fichiers volumineux",
+    "finding": "Recherche…",
+    "refresh": "Actualiser",
+    "clean": "Nettoyer",
+    "cleanCount": "Nettoyer ({{count}})",
+    "cleaning": "Nettoyage…",
+    "deleteToBin": "Mettre à la Corbeille",
+    "deleteSelected": "Mettre à la Corbeille ({{count}})",
+    "deleting": "Déplacement…",
+    "cancel": "Annuler",
+    "cancelScan": "Annuler l'analyse",
+    "cancelClean": "Annuler le nettoyage",
+    "cancelling": "Annulation…",
+    "apply": "Appliquer",
+    "diagnostics": "Diagnostics",
+    "dismiss": "Masquer",
+    "close": "Fermer",
+    "later": "Plus tard",
+    "installAndRestart": "Installer et redémarrer",
+    "openReleases": "Ouvrir la page des versions",
+    "copySettings": "Copier les paramètres",
+    "importSettings": "Importer les paramètres"
+  },
+  "tabs": {
+    "clean": "Nettoyage",
+    "large": "Fichiers volumineux",
+    "startup": "Démarrage"
+  },
+  "status": {
+    "scanCancelled": "Analyse annulée — résultats partiels affichés."
+  },
+  "clean": {
+    "scanning": "Analyse des catégories…",
+    "scanningCategory": "Analyse : {{category}}",
+    "beforeTitle": "Analyser le PC",
+    "beforeHint": "Rinse mesure les fichiers temporaires, caches de navigateurs et d'applications, restes de Windows Update, rapports d'erreurs et autres fichiers pouvant être supprimés sans risque.",
+    "cleanTitle": "Tout est propre",
+    "cleanHint": "Rinse n'a rien trouvé à nettoyer.",
+    "foundSummary": "Trouvé : {{count}} catégories, {{size}}",
+    "selectedSummary": "À libérer : {{size}}",
+    "freedBanner": "{{size}} libérés",
+    "cancelledBanner": "Nettoyage annulé — résultats partiels conservés ({{size}} libérés)",
+    "sections": {
+      "user": "Fichiers utilisateur",
+      "system": "Windows",
+      "systemHint": "Droits administrateur",
+      "advanced": "Avancé",
+      "advancedHint": "Désactivé par défaut — lisez les avertissements"
+    },
+    "checkSystem": "Analyser les catégories système",
+    "checkingSystem": "Analyse…",
+    "recheckSystem": "Réanalyser",
+    "checkSystemHint": "Les catégories système se trouvent dans des dossiers Windows protégés et nécessitent l'approbation de l'administrateur (une invite UAC par analyse ou nettoyage).",
+    "table": {
+      "category": "Catégorie",
+      "size": "Taille",
+      "status": "Statut"
+    },
+    "selectColumn": "Sélection",
+    "selectAll": "Tout sélectionner dans {{section}}",
+    "selectCategory": "Sélectionner {{name}}",
+    "filesLabel": "Fichiers : {{count}}",
+    "badgeSystem": "Windows",
+    "badgeAdvanced": "Avancé",
+    "rowScanning": "Analyse…",
+    "rowQueued": "En attente",
+    "rowCleaning": "Nettoyage…",
+    "result": {
+      "done": "Nettoyé · {{size}}",
+      "partial": "Partiellement nettoyé · {{size}}",
+      "skippedFiles": "Verrouillés, ignorés : {{count}}",
+      "failed": "Échec",
+      "skipped": "Ignoré",
+      "cancelled": "Annulé",
+      "cancelledPartial": "Annulé · {{size}} libérés"
+    },
+    "confirmTitle": "Nettoyer les catégories sélectionnées ?",
+    "confirmNote": "Les fichiers inutiles sélectionnés sont supprimés définitivement. Les fichiers verrouillés ou utilisés sont ignorés et comptés dans le rapport.",
+    "confirmWarningsTitle": "À noter",
+    "confirmTotal": "Total à libérer"
+  },
+  "categories": {
+    "user_temp": {
+      "name": "Fichiers temporaires",
+      "description": "Fichiers du dossier %TEMP% datant de plus d'un jour. Les installateurs de programmes et autres fichiers récents sont conservés."
+    },
+    "recycle_bin": {
+      "name": "Corbeille",
+      "description": "Vide la Corbeille de l'utilisateur actuel."
+    },
+    "browser_cache": {
+      "name": "Caches des navigateurs",
+      "description": "Caches HTTP et de code de Chrome, Edge, Brave, Vivaldi, Yandex, Firefox et Opera. L'historique, les cookies et les mots de passe ne sont pas touchés.",
+      "hint": "Fermez vos navigateurs avant le nettoyage pour libérer davantage d'espace."
+    },
+    "app_cache": {
+      "name": "Caches des applications",
+      "description": "Dossiers de cache de Discord, Slack et Microsoft Teams (classique).",
+      "hint": "Fermez ces applications avant le nettoyage pour libérer davantage d'espace."
+    },
+    "error_reports": {
+      "name": "Rapports d'erreurs",
+      "description": "Rapports de plantage et diagnostics mis en file par Windows Error Reporting pour votre compte."
+    },
+    "crash_dumps": {
+      "name": "Vidéos mémoire des applications",
+      "description": "Vidéos mémoire écrits par les applications qui ont planté."
+    },
+    "gpu_cache": {
+      "name": "Caches de shaders GPU",
+      "description": "Caches de shaders DirectX, NVIDIA, AMD et Intel. Ils sont reconstruits au besoin."
+    },
+    "inet_cache": {
+      "name": "Cache Internet de Windows",
+      "description": "Fichiers Internet temporaires des applications utilisant la bibliothèque réseau de Windows (WinINet)."
+    },
+    "windows_temp": {
+      "name": "Fichiers temporaires système",
+      "description": "Fichiers de C:\\Windows\\Temp datant de plus d'un jour."
+    },
+    "windows_update_cache": {
+      "name": "Cache de Windows Update",
+      "description": "Fichiers de mise à jour téléchargés dans SoftwareDistribution\\Download. Windows les retélécharge au besoin."
+    },
+    "delivery_optimization": {
+      "name": "Cache d'optimisation de la livraison",
+      "description": "Éléments de mise à jour en cache que l'optimisation de la livraison partage entre les PC."
+    },
+    "system_error_reports": {
+      "name": "Rapports d'erreurs système",
+      "description": "Rapports d'erreurs stockés pour tous les utilisateurs dans ProgramData."
+    },
+    "memory_dumps": {
+      "name": "Vidéos mémoire",
+      "description": "Vidéos de plantage Windows : Minidump, MEMORY.DMP et rapports du noyau en direct."
+    },
+    "windows_logs": {
+      "name": "Journaux Windows",
+      "description": "Journaux d'installation et de maintenance dans Windows\\Logs et Panther. Les fichiers unattend sont conservés."
+    },
+    "prefetch": {
+      "name": "Données Prefetch",
+      "description": "Traces de démarrage de Windows dans Windows\\Prefetch.",
+      "warning": "Les programmes peuvent démarrer un peu plus lentement jusqu'à ce que Windows reconstruise les traces."
+    },
+    "windows_old": {
+      "name": "Installation précédente de Windows",
+      "description": "Windows.old et les dossiers d'installation de mise à niveau sur le lecteur système.",
+      "warning": "Le retour à la version précédente de Windows ne sera plus possible."
+    },
+    "hibernation": {
+      "name": "Fichier de mise en veille prolongée",
+      "description": "Désactive la mise en veille prolongée (powercfg /h off) et supprime hiberfil.sys.",
+      "warning": "La mise en veille prolongée et le démarrage rapide seront désactivés. Exécutez « powercfg /h on » en tant qu'administrateur pour les réactiver."
+    },
+    "restore_points": {
+      "name": "Anciens points de restauration",
+      "description": "Supprime toutes les copies de clichés instantanés sauf la plus récente sur chaque lecteur.",
+      "warning": "Vous ne pourrez restaurer le système qu'au point de restauration le plus récent."
+    }
+  },
+  "large": {
+    "emptyTitle": "Rechercher les fichiers volumineux",
+    "emptyHint": "Rinse recherche sur tous les disques fixes les fichiers atteignant au moins la taille choisie et affiche les plus volumineux. Windows, Program Files, ProgramData et les dossiers exclus ne sont jamais analysés.",
+    "scanningTitle": "Recherche des fichiers volumineux…",
+    "scanningStats": "Fichiers analysés : {{scanned}} · trouvés : {{found}}",
+    "cancel": "Annuler la recherche",
+    "notFoundTitle": "Aucun fichier volumineux trouvé",
+    "notFoundHint": "Aucun fichier de {{size}} ou plus n'a été trouvé. Essayez une taille minimale plus basse.",
+    "resultsSummary": "Fichiers trouvés : {{count}} · total {{size}}",
+    "truncated": "Affichage des {{shown}} plus volumineux sur {{total}}",
+    "searchPlaceholder": "Filtrer par nom ou dossier…",
+    "noMatches": "Rien ne correspond au filtre",
+    "noMatchesHint": "Essayez une autre partie du nom de fichier ou du dossier — ou effacez le filtre.",
+    "table": {
+      "file": "Fichier",
+      "size": "Taille",
+      "modified": "Modifié",
+      "actions": "Actions"
+    },
+    "selectAll": "Sélectionner tous les fichiers trouvés",
+    "selectFile": "Sélectionner {{name}}",
+    "showInExplorer": "Afficher dans l'Explorateur",
+    "threshold": "Taille minimale",
+    "selected": "Sélectionnés : {{count}} · {{size}}",
+    "rescan": "Analyser à nouveau",
+    "deleteTitle": "Mettre les fichiers sélectionnés à la Corbeille ?",
+    "deleteNote": "Les fichiers peuvent être restaurés depuis la Corbeille. L'espace est libéré après le vidage de la Corbeille.",
+    "confirmTotal": "Fichiers à déplacer : {{count}}",
+    "deleteConfirm": "Mettre à la Corbeille",
+    "movedBanner": "Fichiers mis à la Corbeille : {{count}} ({{size}}). L'espace est libéré après le vidage de la Corbeille."
+  },
+  "startup": {
+    "loading": "Chargement des entrées de démarrage…",
+    "emptyTitle": "Aucune entrée de démarrage",
+    "emptyHint": "Windows ne démarre aucun programme automatiquement pour ce compte.",
+    "hint": "Rinse ne supprime pas les entrées de démarrage. Il les désactive et les réactive comme le Gestionnaire des tâches ; les entrées système demandent l'approbation de l'administrateur.",
+    "searchPlaceholder": "Filtrer par nom ou commande…",
+    "noMatches": "Rien ne correspond au filtre",
+    "noMatchesHint": "Essayez un autre nom ou une autre commande — ou effacez le filtre.",
+    "table": {
+      "name": "Nom et commande",
+      "location": "Emplacement",
+      "state": "État"
+    },
+    "sourceTitle": "Emplacement de l'entrée",
+    "source": {
+      "hkcu_run": "Utilisateur actuel · Registre",
+      "hklm_run": "Tous les utilisateurs · Registre",
+      "hkcu_run32": "Utilisateur actuel · Registre (32 bits)",
+      "hklm_run32": "Tous les utilisateurs · Registre (32 bits)",
+      "user_startup_folder": "Utilisateur actuel · Dossier Démarrage",
+      "machine_startup_folder": "Tous les utilisateurs · Dossier Démarrage"
+    },
+    "toggleLabel": "Activer ou désactiver {{name}}",
+    "working": "Application…",
+    "stateOn": "Activé",
+    "stateOff": "Désactivé",
+    "countLabel": "Entrées de démarrage : {{count}}"
+  },
+  "search": {
+    "clear": "Effacer le filtre"
+  },
+  "table": {
+    "sortBy": "Trier par {{column}}"
+  },
+  "updater": {
+    "available": "Rinse {{version}} est disponible.",
+    "downloading": "Téléchargement de Rinse {{version}}… {{percent}} %",
+    "downloadingIndeterminate": "Téléchargement de Rinse {{version}}…",
+    "installing": "Installation de la mise à jour…",
+    "upToDate": "Rinse est à jour",
+    "checking": "Recherche de mises à jour de l'application…",
+    "checkFailed": "Impossible de vérifier les mises à jour de l'application.",
+    "whatsNew": "Nouveautés",
+    "whatsNewTitle": "Nouveautés de Rinse {{version}}"
+  },
+  "log": {
+    "title": "Journal",
+    "show": "Afficher le journal",
+    "hide": "Masquer le journal",
+    "empty": "Rien n'a encore été enregistré.",
+    "copyDiagnostics": "Copier les diagnostics",
+    "copied": "Copié",
+    "openFolder": "Ouvrir le dossier des journaux"
+  },
+  "footer": {
+    "about": "À propos",
+    "checkAppUpdates": "Vérifier les mises à jour de Rinse",
+    "version": "v{{version}}"
+  },
+  "about": {
+    "title": "À propos de Rinse",
+    "description": "Un utilitaire léger de nettoyage pour Windows.",
+    "developer": "Développeur",
+    "website": "Site du développeur",
+    "repository": "Dépôt GitHub",
+    "license": "Licence",
+    "issues": "Assistance",
+    "reportIssue": "Signaler un problème",
+    "privacy": "Confidentialité",
+    "privacyPolicy": "Confidentialité et accès réseau",
+    "madeWith": "Développé avec Rust, Tauri et React. Aucune télémétrie."
+  },
+  "settings": {
+    "open": "Paramètres",
+    "title": "Paramètres",
+    "groupAppearance": "Apparence",
+    "groupUpdates": "Mises à jour et démarrage",
+    "groupAutoClean": "Nettoyage automatique",
+    "groupExclusions": "Exclusions",
+    "theme": "Thème",
+    "themeSystem": "Système",
+    "themeLight": "Clair",
+    "themeDark": "Sombre",
+    "language": "Langue",
+    "languageAuto": "Auto (langue du système)",
+    "autoScan": "Analyser le PC au démarrage de Rinse",
+    "backgroundChecks": "Rechercher les fichiers inutiles en arrière-plan",
+    "backgroundHint": "Les vérifications en arrière-plan s'exécutent tant que Rinse est dans la zone de notification. Activez « Lancer Rinse à ma connexion à Windows » avec « Démarrer réduit dans la zone de notification » pour qu'elles continuent de fonctionner.",
+    "backgroundInterval": "Intervalle de vérification",
+    "backgroundInterval1": "Toutes les heures",
+    "backgroundInterval3": "Toutes les 3 heures",
+    "backgroundInterval6": "Toutes les 6 heures",
+    "backgroundInterval12": "Toutes les 12 heures",
+    "backgroundInterval24": "Toutes les 24 heures",
+    "autoCleanTitle": "Nettoyage automatique planifié",
+    "autoClean": "Nettoyer les catégories utilisateur sûres selon le planning",
+    "autoCleanHint": "S'exécute en arrière-plan sans droits administrateur. Les catégories système et avancées ne sont jamais nettoyées automatiquement.",
+    "autoCleanCategories": "Catégories à nettoyer automatiquement",
+    "autoCleanRecycleHint": "désactivée par défaut : la Corbeille protège les fichiers supprimés par erreur",
+    "autostart": "Lancer Rinse à ma connexion à Windows",
+    "startMinimized": "Démarrer réduit dans la zone de notification",
+    "autoAppUpdates": "Vérifier automatiquement les mises à jour de Rinse",
+    "exclusionsTitle": "Dossiers exclus",
+    "exclusionsHint": "Rinse n'analyse et ne nettoie jamais ces dossiers ni tout ce qu'ils contiennent.",
+    "exclusionsEmpty": "Aucun dossier exclu.",
+    "exclusionsRemove": "Retirer",
+    "exclusionsRemoveLabel": "Retirer l'exclusion {{path}}",
+    "exclusionsPlaceholder": "C:\\Chemin\\vers\\dossier",
+    "exclusionsAdd": "Ajouter",
+    "exclusionsBrowse": "Parcourir…",
+    "exclusionsBrowseTitle": "Choisissez un dossier à exclure",
+    "exclusionsError": {
+      "invalid": "Saisissez un chemin de dossier absolu comme C:\\Dossier.",
+      "root": "La racine d'un lecteur ne peut pas être exclue.",
+      "duplicate": "Ce dossier est déjà exclu."
+    },
+    "exported": "Paramètres copiés dans le presse-papiers.",
+    "importTitle": "Importer les paramètres",
+    "importHint": "Collez le JSON des paramètres copié depuis ce PC ou un autre.",
+    "importTextLabel": "Paramètres JSON",
+    "importInvalid": "Ce n'est pas un JSON de paramètres Rinse valide.",
+    "imported": "Paramètres importés."
+  },
+  "history": {
+    "open": "Historique",
+    "title": "Historique des nettoyages",
+    "loading": "Chargement…",
+    "empty": "Aucun nettoyage n'a encore été effectué.",
+    "refresh": "Actualiser",
+    "largeFilesLine": "Fichiers envoyés à la Corbeille : {{count}}, {{size}}",
+    "freedLine": "Libérés : {{size}}",
+    "cancelled": "Annulé",
+    "kind": {
+      "clean": "Manuel",
+      "auto_clean": "Automatique",
+      "large_files": "Fichiers volumineux"
+    }
+  },
+  "tray": {
+    "open": "Ouvrir Rinse",
+    "scan": "Rechercher les fichiers inutiles",
+    "quit": "Quitter Rinse",
+    "tooltipFound": "Rinse — trouvé : {{size}}",
+    "tooltipClean": "Rinse — rien à nettoyer"
+  },
+  "notifications": {
+    "junkFound": "Fichiers inutiles trouvés : {{size}}",
+    "autoCleaned": "{{size}} libérés automatiquement",
+    "updaterAvailable": "Rinse {{version}} est disponible"
+  },
+  "errors": {
+    "details": "Détails",
+    "detailsTitle": "Détails de l'erreur",
+    "internal": "Une erreur interne s'est produite.",
+    "invalid_request": "La requête était vide ou non valide.",
+    "job_already_running": "Une autre analyse ou un autre nettoyage est déjà en cours. Attendez qu'il se termine.",
+    "elevation_cancelled": "L'approbation de l'administrateur est requise pour continuer.",
+    "helper_unavailable": "L'assistant privilégié n'a pas pu être démarré.",
+    "io_failed": "Une opération de fichier a échoué.",
+    "scan_failed": "Impossible d'analyser les catégories.",
+    "clean_failed": "Le nettoyage n'a pas pu être terminé.",
+    "recycle_bin_failed": "Impossible de vider la Corbeille.",
+    "hibernation_failed": "Impossible de désactiver la mise en veille prolongée.",
+    "restore_points_failed": "Impossible de supprimer les anciens points de restauration.",
+    "windows_old_failed": "Impossible de supprimer les dossiers de l'installation précédente de Windows.",
+    "large_scan_failed": "La recherche de fichiers volumineux a échoué.",
+    "large_scan_cancelled": "La recherche a été annulée.",
+    "delete_to_recycle_bin_failed": "Impossible de mettre le fichier à la Corbeille. Il est peut-être utilisé ou trop volumineux pour la Corbeille.",
+    "path_not_allowed": "Ce chemin n'est pas autorisé pour cette opération.",
+    "startup_write_failed": "Impossible de modifier l'entrée de démarrage.",
+    "startup_entry_not_found": "L'entrée de démarrage est introuvable.",
+    "autostart_failed": "Impossible de modifier le paramètre de démarrage de Rinse.",
+    "open_url_blocked": "Ce lien n'est pas autorisé."
+  }
+}

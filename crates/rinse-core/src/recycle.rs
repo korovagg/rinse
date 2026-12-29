@@ -203,6 +203,7 @@ pub fn empty() -> AppResult<CleanOutcome> {
             freed_bytes: freed.bytes,
             deleted_files: freed.items,
             skipped_files: 0,
+            cancelled: false,
         })
     }
     #[cfg(not(windows))]

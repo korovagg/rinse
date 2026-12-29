@@ -21,7 +21,7 @@ pub struct TrayHandles {
     pub quit: MenuItem<Wry>,
 }
 
-/// Background check settings (updated by `sync_background_prefs`; `notify` restarts the timer).
+/// Background check settings (updated by `save_settings`; `notify` restarts the timer).
 pub struct BackgroundChecks {
     pub enabled: AtomicBool,
     pub interval_secs: AtomicU64,

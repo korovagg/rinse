@@ -17,17 +17,26 @@
     "deleteSelected": "Move to Recycle Bin ({{count}})",
     "deleting": "Moving…",
     "cancel": "Cancel",
+    "cancelScan": "Cancel scan",
+    "cancelClean": "Cancel cleaning",
+    "cancelling": "Cancelling…",
+    "apply": "Apply",
     "diagnostics": "Diagnostics",
     "dismiss": "Dismiss",
     "close": "Close",
     "later": "Later",
     "installAndRestart": "Install and restart",
-    "openReleases": "Open releases page"
+    "openReleases": "Open releases page",
+    "copySettings": "Copy settings",
+    "importSettings": "Import settings"
   },
   "tabs": {
     "clean": "Clean",
     "large": "Largest files",
     "startup": "Startup"
+  },
+  "status": {
+    "scanCancelled": "Scan cancelled — partial results shown."
   },
   "clean": {
     "scanning": "Scanning categories…",
@@ -39,6 +48,7 @@
     "foundSummary": "Found: {{count}} categories, {{size}}",
     "selectedSummary": "To free: {{size}}",
     "freedBanner": "Freed {{size}}",
+    "cancelledBanner": "Cleaning cancelled — partial results kept ({{size}} freed)",
     "sections": {
       "user": "User files",
       "system": "Windows",
@@ -69,7 +79,9 @@
       "partial": "Partly cleaned · {{size}}",
       "skippedFiles": "Locked, skipped: {{count}}",
       "failed": "Failed",
-      "skipped": "Skipped"
+      "skipped": "Skipped",
+      "cancelled": "Cancelled",
+      "cancelledPartial": "Cancelled · {{size}} freed"
     },
     "confirmTitle": "Clean selected categories?",
     "confirmNote": "Selected junk files are deleted permanently. Locked or in-use files are skipped and counted in the report.",
@@ -274,6 +286,7 @@
     "languageAuto": "Auto (system language)",
     "autoScan": "Scan for junk when Rinse starts",
     "backgroundChecks": "Check for junk in the background",
+    "backgroundHint": "Background checks run while Rinse is running in the notification area. Turn on “Start Rinse when I sign in to Windows” with “Start minimized to the tray” to keep them running.",
     "backgroundInterval": "Check interval",
     "backgroundInterval1": "Every hour",
     "backgroundInterval3": "Every 3 hours",
@@ -301,7 +314,13 @@
       "invalid": "Enter an absolute folder path such as C:\\Folder.",
       "root": "A drive root cannot be excluded.",
       "duplicate": "This folder is already excluded."
-    }
+    },
+    "exported": "Settings copied to clipboard.",
+    "importTitle": "Import settings",
+    "importHint": "Paste settings JSON copied from this or another PC.",
+    "importTextLabel": "Settings JSON",
+    "importInvalid": "That is not valid Rinse settings JSON.",
+    "imported": "Settings imported."
   },
   "history": {
     "open": "History",
@@ -311,6 +330,7 @@
     "refresh": "Refresh",
     "largeFilesLine": "Files to the Recycle Bin: {{count}}, {{size}}",
     "freedLine": "Freed: {{size}}",
+    "cancelled": "Cancelled",
     "kind": {
       "clean": "Manual",
       "auto_clean": "Auto-clean",

@@ -1,15 +1,59 @@
 //! Shared application state: busy slots that guarantee only one scan and one clean job run at a
-//! time, plus the cancel flag of a running large-file scan.
+//! time, plus cancellation flags shared with the elevated helper.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::Arc;
 
 use crate::errors::{AppError, ErrorCode};
+
+/// Cancellation flags shared between a running scan/job and the commands (also across the
+/// elevated helper pipe, where the helper receives `cancel` control messages).
+#[derive(Clone, Default)]
+pub struct ControlFlags {
+    scan_cancel: Arc<AtomicBool>,
+    job_cancel: Arc<AtomicBool>,
+}
+
+impl ControlFlags {
+    pub fn cancel_scan(&self) {
+        self.scan_cancel.store(true, Ordering::SeqCst);
+    }
+
+    pub fn cancel_job(&self) {
+        self.job_cancel.store(true, Ordering::SeqCst);
+    }
+
+    /// Cancels both a running scan and a running job; used by the helper's single control channel.
+    pub fn cancel_all(&self) {
+        self.cancel_scan();
+        self.cancel_job();
+    }
+
+    pub fn scan_cancelled(&self) -> bool {
+        self.scan_cancel.load(Ordering::SeqCst)
+    }
+
+    pub fn job_cancelled(&self) -> bool {
+        self.job_cancel.load(Ordering::SeqCst)
+    }
+
+    fn reset_scan(&self) {
+        self.scan_cancel.store(false, Ordering::SeqCst);
+    }
+
+    fn reset_job(&self) {
+        self.job_cancel.store(false, Ordering::SeqCst);
+    }
+
+    fn scan_flag(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.scan_cancel)
+    }
+}
 
 pub struct AppState {
     scanning: AtomicBool,
     job_running: AtomicBool,
-    large_scan_cancel: Mutex<Option<Arc<AtomicBool>>>,
+    control: ControlFlags,
 }
 
 impl Default for AppState {
@@ -33,7 +77,6 @@ impl Drop for BusyGuard<'_> {
 pub struct LargeScanGuard<'a> {
     _busy: BusyGuard<'a>,
     cancel: Arc<AtomicBool>,
-    slot: &'a Mutex<Option<Arc<AtomicBool>>>,
 }
 
 impl LargeScanGuard<'_> {
@@ -42,25 +85,40 @@ impl LargeScanGuard<'_> {
     }
 }
 
-impl Drop for LargeScanGuard<'_> {
-    fn drop(&mut self) {
-        *lock(self.slot) = None;
-    }
-}
-
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-}
-
 impl AppState {
     pub fn new() -> Self {
+        Self::new_with_control(ControlFlags::default())
+    }
+
+    /// Creates state with externally owned cancellation flags (used by the elevated helper so
+    /// control messages arriving over the pipe can reach the running scan or clean job).
+    pub fn new_with_control(control: ControlFlags) -> Self {
         Self {
             scanning: AtomicBool::new(false),
             job_running: AtomicBool::new(false),
-            large_scan_cancel: Mutex::new(None),
+            control,
         }
+    }
+
+    /// Cloneable handles to the cancellation flags.
+    pub fn control(&self) -> ControlFlags {
+        self.control.clone()
+    }
+
+    pub fn cancel_scan(&self) {
+        self.control.cancel_scan();
+    }
+
+    pub fn cancel_job(&self) {
+        self.control.cancel_job();
+    }
+
+    pub fn scan_cancelled(&self) -> bool {
+        self.control.scan_cancelled()
+    }
+
+    pub fn job_cancelled(&self) -> bool {
+        self.control.job_cancelled()
     }
 
     /// Acquires the scan slot (junk scans and large-file scans). Fails while another scan or a
@@ -72,6 +130,7 @@ impl AppState {
         if self.scanning.swap(true, Ordering::SeqCst) {
             return Err(AppError::new(ErrorCode::JobAlreadyRunning));
         }
+        self.control.reset_scan();
         Ok(BusyGuard {
             flag: &self.scanning,
         })
@@ -85,6 +144,7 @@ impl AppState {
         if self.job_running.swap(true, Ordering::SeqCst) {
             return Err(AppError::new(ErrorCode::JobAlreadyRunning));
         }
+        self.control.reset_job();
         Ok(BusyGuard {
             flag: &self.job_running,
         })
@@ -93,24 +153,20 @@ impl AppState {
     /// Acquires the scan slot for a large-file scan and registers its cancel flag.
     pub fn begin_large_scan(&self) -> Result<LargeScanGuard<'_>, AppError> {
         let busy = self.begin_scan()?;
-        let cancel = Arc::new(AtomicBool::new(false));
-        *lock(&self.large_scan_cancel) = Some(Arc::clone(&cancel));
         Ok(LargeScanGuard {
             _busy: busy,
-            cancel,
-            slot: &self.large_scan_cancel,
+            cancel: self.control.scan_flag(),
         })
     }
 
-    /// Asks the running large-file scan to stop; returns true when one was running.
+    /// Asks the running large-file scan (or category scan) to stop; returns true when a scan was
+    /// running.
     pub fn cancel_large_scan(&self) -> bool {
-        match lock(&self.large_scan_cancel).as_ref() {
-            Some(flag) => {
-                flag.store(true, Ordering::SeqCst);
-                true
-            }
-            None => false,
+        if !self.scanning.load(Ordering::SeqCst) {
+            return false;
         }
+        self.control.cancel_scan();
+        true
     }
 
     /// True while a scan (including a large-file scan) or a clean job is running.
@@ -185,5 +241,32 @@ mod tests {
         drop(guard);
         assert!(!state.cancel_large_scan());
         assert!(state.begin_job().is_ok());
+    }
+
+    #[test]
+    fn control_flags_reset_on_new_scan_and_job_and_can_be_shared() {
+        let state = AppState::new();
+        state.cancel_scan();
+        assert!(state.scan_cancelled());
+        let scan = state.begin_scan().expect("scan");
+        assert!(!state.scan_cancelled());
+        state.cancel_scan();
+        assert!(state.scan_cancelled());
+        drop(scan);
+
+        state.cancel_job();
+        let job = state.begin_job().expect("job");
+        assert!(!state.job_cancelled());
+        let shared = state.control();
+        shared.cancel_job();
+        assert!(state.job_cancelled());
+        drop(job);
+
+        // A helper receives its own shared flags and observes the same state.
+        let helper = AppState::new_with_control(ControlFlags::default());
+        let flags = helper.control();
+        flags.cancel_all();
+        assert!(helper.scan_cancelled());
+        assert!(helper.job_cancelled());
     }
 }

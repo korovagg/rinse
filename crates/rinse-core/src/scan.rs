@@ -9,10 +9,11 @@ use crate::categories::{self, CategoryDef, CategoryKind, SpecialKind, TargetMode
 use crate::delete::{is_reparse, name_skipped};
 use crate::exclusions::{is_excluded, sanitize_exclusions};
 use crate::hibernation;
-use crate::model::{CategoryScan, ScanProgress, ScanState};
+use crate::model::{CategoryScan, ScanOutcome, ScanProgress, ScanState};
 use crate::pattern::resolve_pattern;
 use crate::recycle;
 use crate::restore_points;
+use crate::state::ControlFlags;
 use crate::windows_old;
 
 /// Environment lookup used to expand `%VAR%` targets. Production code passes [`real_env`].
@@ -25,18 +26,37 @@ pub fn real_env(name: &str) -> Option<String> {
 
 /// Measures one directory tree: regular files only, reparse points are not followed, excluded
 /// paths, file names matching `skip_name_parts` and files younger than `min_age_hours` are
-/// skipped. Returns (bytes, files).
+/// skipped. Returns (bytes, files). Used where cancellation is not needed.
 pub fn measure_dir(
     dir: &Path,
     exclusions: &[String],
     skip_name_parts: &[&str],
     min_age_hours: u32,
 ) -> (u64, u64) {
+    let (bytes, files, _cancelled) = measure_dir_with_control(
+        dir,
+        exclusions,
+        skip_name_parts,
+        min_age_hours,
+        &ControlFlags::default(),
+    );
+    (bytes, files)
+}
+
+/// Like [`measure_dir`], but stops between entries when `control.scan_cancelled()` is set and
+/// returns the cancellation flag. Reading directory metadata is safe to abandon this way.
+pub fn measure_dir_with_control(
+    dir: &Path,
+    exclusions: &[String],
+    skip_name_parts: &[&str],
+    min_age_hours: u32,
+    control: &ControlFlags,
+) -> (u64, u64, bool) {
     let Ok(root_meta) = std::fs::symlink_metadata(dir) else {
-        return (0, 0);
+        return (0, 0, false);
     };
     if !root_meta.is_dir() || is_reparse(&root_meta) || is_excluded(dir, exclusions) {
-        return (0, 0);
+        return (0, 0, false);
     }
     let cutoff = if min_age_hours == 0 {
         None
@@ -66,6 +86,9 @@ pub fn measure_dir(
             true
         });
     for entry in walker.flatten() {
+        if control.scan_cancelled() {
+            return (bytes, files, true);
+        }
         if !entry.file_type().is_file() {
             continue;
         }
@@ -82,7 +105,7 @@ pub fn measure_dir(
             files += 1;
         }
     }
-    (bytes, files)
+    (bytes, files, control.scan_cancelled())
 }
 
 fn scan_files(
@@ -90,21 +113,29 @@ fn scan_files(
     targets: &[crate::categories::FileTarget],
     env: Env,
     exclusions: &[String],
-) -> CategoryScan {
+    control: &ControlFlags,
+) -> (Option<CategoryScan>, bool) {
     let mut bytes = 0u64;
     let mut files = 0u64;
     for target in targets {
         for path in resolve_pattern(target.pattern, env) {
+            if control.scan_cancelled() {
+                return (None, true);
+            }
             match target.mode {
                 TargetMode::DirContents => {
-                    let (dir_bytes, dir_files) = measure_dir(
+                    let (dir_bytes, dir_files, cancelled) = measure_dir_with_control(
                         &path,
                         exclusions,
                         target.skip_name_parts,
                         target.min_age_hours,
+                        control,
                     );
                     bytes += dir_bytes;
                     files += dir_files;
+                    if cancelled {
+                        return (None, true);
+                    }
                 }
                 TargetMode::File => {
                     if !path.is_file()
@@ -123,8 +154,7 @@ fn scan_files(
             }
         }
     }
-    let _ = def;
-    base_scan(def, bytes, files, None)
+    (Some(base_scan(def, bytes, files, None)), false)
 }
 
 fn base_scan(
@@ -146,25 +176,44 @@ fn base_scan(
 }
 
 /// Measures a single category. Returns `None` for optional categories that do not apply on this
-/// PC (no hibernation file, fewer than two restore points, no Windows.old folders).
-pub fn scan_category(def: &CategoryDef, env: Env, exclusions: &[String]) -> Option<CategoryScan> {
+/// PC (no hibernation file, fewer than two restore points, no Windows.old folders). The boolean
+/// is true when the scan was cancelled before this category was measured completely.
+pub fn scan_category(
+    def: &CategoryDef,
+    env: Env,
+    exclusions: &[String],
+    control: &ControlFlags,
+) -> (Option<CategoryScan>, bool) {
     match def.kind {
-        CategoryKind::Files(targets) => Some(scan_files(def, targets, env, exclusions)),
-        CategoryKind::Special(kind) => match kind {
-            SpecialKind::RecycleBin => match recycle::query() {
-                Ok(info) => Some(base_scan(def, info.bytes, info.items, None)),
-                Err(error) => Some(base_scan(def, 0, 0, Some(error))),
-            },
-            SpecialKind::Hibernation => hibernation::query(env)
-                .map(|bytes| base_scan(def, bytes, u64::from(bytes > 0), None)),
-            SpecialKind::RestorePoints => match restore_points::query() {
-                Ok(Some(scan)) => Some(base_scan(def, scan.used_bytes, scan.to_delete, None)),
-                Ok(None) => None,
-                Err(error) => Some(base_scan(def, 0, 0, Some(error))),
-            },
-            SpecialKind::WindowsOld => windows_old::query(env, exclusions)
-                .map(|(bytes, files)| base_scan(def, bytes, files, None)),
-        },
+        CategoryKind::Files(targets) => scan_files(def, targets, env, exclusions, control),
+        CategoryKind::Special(kind) => {
+            if control.scan_cancelled() {
+                return (None, true);
+            }
+            let scan = match kind {
+                SpecialKind::RecycleBin => match recycle::query() {
+                    Ok(info) => Some(base_scan(def, info.bytes, info.items, None)),
+                    Err(error) => Some(base_scan(def, 0, 0, Some(error))),
+                },
+                SpecialKind::Hibernation => hibernation::query(env)
+                    .map(|bytes| base_scan(def, bytes, u64::from(bytes > 0), None)),
+                SpecialKind::RestorePoints => match restore_points::query() {
+                    Ok(Some(scan)) => Some(base_scan(def, scan.used_bytes, scan.to_delete, None)),
+                    Ok(None) => None,
+                    Err(error) => Some(base_scan(def, 0, 0, Some(error))),
+                },
+                SpecialKind::WindowsOld => windows_old::query(env, exclusions, control)
+                    .map(|(bytes, files)| base_scan(def, bytes, files, None)),
+            };
+            // Special operations are not interrupted mid-way; a cancellation that arrived during
+            // one is reported once it finishes.
+            let cancelled = control.scan_cancelled();
+            if cancelled && matches!(kind, SpecialKind::WindowsOld) {
+                (None, true)
+            } else {
+                (scan, false)
+            }
+        }
     }
 }
 
@@ -172,17 +221,27 @@ fn scan_defs(
     defs: impl Iterator<Item = &'static CategoryDef>,
     exclusions: &[String],
     env: Env,
+    control: &ControlFlags,
     on_progress: &dyn Fn(ScanProgress),
-) -> Vec<CategoryScan> {
+) -> ScanOutcome {
     let exclusions = sanitize_exclusions(exclusions);
     let mut scans = Vec::new();
+    let mut cancelled = false;
     for def in defs {
+        if control.scan_cancelled() {
+            cancelled = true;
+            break;
+        }
         on_progress(ScanProgress {
             category: def.id.to_string(),
             state: ScanState::Started,
             error: None,
         });
-        let scan = scan_category(def, env, &exclusions);
+        let (scan, category_cancelled) = scan_category(def, env, &exclusions, control);
+        if category_cancelled {
+            cancelled = true;
+            break;
+        }
         if let Some(scan) = &scan {
             if scan.error.is_some() {
                 on_progress(ScanProgress {
@@ -207,29 +266,45 @@ fn scan_defs(
                 error: None,
             });
         }
+        if control.scan_cancelled() {
+            cancelled = true;
+            break;
+        }
     }
-    scans
+    ScanOutcome {
+        categories: scans,
+        cancelled,
+    }
 }
 
 /// Measures user-level categories (no elevation required).
 pub fn scan_user_categories(
     exclusions: &[String],
     env: Env,
+    control: &ControlFlags,
     on_progress: &dyn Fn(ScanProgress),
-) -> Vec<CategoryScan> {
-    scan_defs(categories::user_categories(), exclusions, env, on_progress)
+) -> ScanOutcome {
+    scan_defs(
+        categories::user_categories(),
+        exclusions,
+        env,
+        control,
+        on_progress,
+    )
 }
 
 /// Measures system and advanced categories (elevated helper only).
 pub fn scan_system_categories(
     exclusions: &[String],
     env: Env,
+    control: &ControlFlags,
     on_progress: &dyn Fn(ScanProgress),
-) -> Vec<CategoryScan> {
+) -> ScanOutcome {
     scan_defs(
         categories::elevated_categories(),
         exclusions,
         env,
+        control,
         on_progress,
     )
 }
@@ -304,11 +379,15 @@ mod tests {
         ]);
 
         let visited = std::cell::RefCell::new(Vec::new());
-        let scans =
-            scan_user_categories(&[], &env, &|progress| visited.borrow_mut().push(progress));
+        let control = ControlFlags::default();
+        let outcome = scan_user_categories(&[], &env, &control, &|progress| {
+            visited.borrow_mut().push(progress)
+        });
         let visited = visited.into_inner();
         assert!(visited.iter().any(|p| p.state == ScanState::Started));
         assert_eq!(visited.len(), categories::user_categories().count() * 2);
+        assert!(!outcome.cancelled);
+        let scans = outcome.categories;
 
         // Files younger than 24 hours are not measured: the shown size matches what would be
         // freed by a clean now.
@@ -325,5 +404,45 @@ mod tests {
         // Optional special categories that do not apply are omitted.
         assert!(!scans.iter().any(|s| s.id == "hibernation"));
         assert!(!scans.iter().any(|s| s.id == "restore_points"));
+    }
+
+    #[test]
+    fn cancellation_stops_between_categories_and_returns_partial_results() {
+        let base = tempfile::tempdir().unwrap();
+        let temp = base.path().join("Temp");
+        let crash = base.path().join("CrashDumps");
+        fs::create_dir_all(&temp).unwrap();
+        fs::create_dir_all(&crash).unwrap();
+        fs::write(temp.join("old.tmp"), vec![0u8; 100]).unwrap();
+        set_modified_days_ago(&temp.join("old.tmp"), 3);
+        fs::write(crash.join("app.dmp"), vec![0u8; 50]).unwrap();
+        let env = env_map(vec![
+            ("TEMP", temp.to_string_lossy().to_string()),
+            ("LOCALAPPDATA", base.path().to_string_lossy().to_string()),
+        ]);
+        let control = ControlFlags::default();
+        let outcome = scan_user_categories(&[], &env, &control, &|progress| {
+            if progress.category == "user_temp"
+                && progress.state == ScanState::Finished
+                && !control.scan_cancelled()
+            {
+                control.cancel_scan();
+            }
+        });
+        assert!(outcome.cancelled);
+        assert_eq!(outcome.categories.len(), 1);
+        assert_eq!(outcome.categories[0].id, "user_temp");
+        assert_eq!(outcome.categories[0].bytes, 100);
+    }
+
+    #[test]
+    fn an_already_cancelled_scan_measures_nothing() {
+        let control = ControlFlags::default();
+        control.cancel_scan();
+        let outcome = scan_user_categories(&[], &env_map(vec![]), &control, &|_progress| {
+            panic!("no category should start")
+        });
+        assert!(outcome.cancelled);
+        assert!(outcome.categories.is_empty());
     }
 }

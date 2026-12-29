@@ -9,6 +9,7 @@
 //! - [`large_files`] — largest-files search and Recycle Bin deletion;
 //! - [`startup`] — startup entries (Run keys, Startup folders, StartupApproved);
 //! - [`helper`] — NDJSON protocol with the elevated helper process;
+//! - [`settings`], [`notifications`] — Rust-owned settings and notification dedup state;
 //! - [`model`], [`errors`], [`state`], [`paths`], [`log`], [`history`], [`links`], [`decode`],
 //!   [`process`], [`autostart`], [`clipboard`] — shared plumbing.
 
@@ -27,12 +28,14 @@ pub mod large_files;
 pub mod links;
 pub mod log;
 pub mod model;
+pub mod notifications;
 pub mod paths;
 pub mod pattern;
 pub mod process;
 pub mod recycle;
 pub mod restore_points;
 pub mod scan;
+pub mod settings;
 pub mod startup;
 pub mod state;
 pub mod windows_old;

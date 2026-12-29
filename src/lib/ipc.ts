@@ -24,7 +24,13 @@ export interface CategoryScan {
   error?: AppError | null;
 }
 
-export type CleanStatus = "done" | "partial" | "failed" | "skipped";
+/** Result of a category scan; `categories` holds whatever was measured before cancellation. */
+export interface ScanOutcome {
+  categories: CategoryScan[];
+  cancelled: boolean;
+}
+
+export type CleanStatus = "done" | "partial" | "failed" | "skipped" | "cancelled";
 
 export interface CategoryCleanResult {
   id: string;
@@ -38,6 +44,7 @@ export interface CategoryCleanResult {
 export interface CleanSummary {
   results: CategoryCleanResult[];
   freedBytes: number;
+  cancelled?: boolean;
 }
 
 export type ScanState = "started" | "finished" | "failed";
@@ -48,7 +55,7 @@ export interface ScanProgress {
   error?: AppError | null;
 }
 
-export type CleanPhase = "queued" | "cleaning" | "done" | "failed" | "skipped";
+export type CleanPhase = "queued" | "cleaning" | "done" | "failed" | "skipped" | "cancelled";
 
 export interface CleanProgress {
   id: string;
@@ -80,6 +87,7 @@ export interface HistoryEntry {
   bytes: number;
   categories: HistoryCategory[];
   files?: number | null;
+  cancelled?: boolean;
 }
 
 export interface LargeFile {
@@ -140,14 +148,23 @@ export const EVENTS = {
   logLine: "log-line",
   trayScan: "tray-scan",
   backgroundCheck: "background-check",
+  notificationAction: "notification-action",
 } as const;
 
-export function scanUserJunk(exclusions: string[]): Promise<CategoryScan[]> {
-  return invoke<CategoryScan[]>("scan_user_junk", { exclusions });
+export function scanUserJunk(exclusions: string[]): Promise<ScanOutcome> {
+  return invoke<ScanOutcome>("scan_user_junk", { exclusions });
 }
 
-export function scanSystemJunk(exclusions: string[]): Promise<CategoryScan[]> {
-  return invoke<CategoryScan[]>("scan_system_junk", { exclusions });
+export function scanSystemJunk(exclusions: string[]): Promise<ScanOutcome> {
+  return invoke<ScanOutcome>("scan_system_junk", { exclusions });
+}
+
+export function cancelScan(): Promise<void> {
+  return invoke<void>("cancel_scan");
+}
+
+export function cancelClean(): Promise<void> {
+  return invoke<void>("cancel_clean");
 }
 
 export function cleanJunk(args: {
@@ -211,19 +228,12 @@ export function openUrl(url: string): Promise<void> {
   return invoke<void>("open_url", { url });
 }
 
-export interface BackgroundPrefsPayload {
-  language: string;
-  autoScan: boolean;
-  autoAppUpdates: boolean;
-  backgroundChecks: boolean;
-  backgroundIntervalHours: number;
-  autoClean: boolean;
-  autoCleanCategories: string[];
-  exclusions: string[];
+export function notifyJunk(bytes: number): Promise<boolean> {
+  return invoke<boolean>("notify_junk", { bytes });
 }
 
-export function syncBackgroundPrefs(prefs: BackgroundPrefsPayload): Promise<void> {
-  return invoke<void>("sync_background_prefs", { prefs });
+export function takePendingNotificationAction(): Promise<string | null> {
+  return invoke<string | null>("take_pending_notification_action");
 }
 
 export function setTraySize(bytes: number): Promise<void> {

@@ -61,6 +61,7 @@ mod tests {
                 deleted_files: 3,
             }],
             files: None,
+            cancelled: false,
         }
     }
 

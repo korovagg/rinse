@@ -19,6 +19,9 @@ const flatten = (obj, prefix = "", out = new Map()) => {
   return out;
 };
 
+const placeholders = (value) =>
+  [...new Set([...String(value).matchAll(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g)].map((m) => m[1]))].sort();
+
 const en = flatten(JSON.parse(readFileSync(join(localesDir, "en.json"), "utf8")));
 const localeFiles = readdirSync(localesDir).filter((f) => f.endsWith(".json"));
 for (const file of localeFiles) {
@@ -35,6 +38,13 @@ for (const file of localeFiles) {
   for (const [key, value] of data) {
     if (!en.has(key)) errors.push(`${file}: extra key "${key}" not present in en.json`);
     if (typeof value !== "string" || value.trim() === "") errors.push(`${file}: empty value for "${key}"`);
+    if (en.has(key)) {
+      const expected = placeholders(en.get(key)).join(",");
+      const actual = placeholders(value).join(",");
+      if (expected !== actual) {
+        errors.push(`${file}: placeholders mismatch for "${key}" (expected ${expected || "none"}, got ${actual || "none"})`);
+      }
+    }
   }
   if (!data.has("meta.locale")) errors.push(`${file}: missing meta.locale`);
 }

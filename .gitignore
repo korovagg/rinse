@@ -17,6 +17,9 @@ secrets/
 coverage/
 *.tsbuildinfo
 .vite/
+test-results/
+playwright-report/
+blob-report/
 
 # Local planning/tooling artifacts (never distribute)
 .bb/

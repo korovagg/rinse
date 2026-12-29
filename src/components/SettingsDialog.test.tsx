@@ -2,33 +2,32 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("../lib/ipc", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../lib/ipc")>();
+  return {
+    ...actual,
+    copyToClipboard: vi.fn(async () => {}),
+  };
+});
+
 import i18n from "../i18n";
+import { copyToClipboard } from "../lib/ipc";
+import { DEFAULT_SETTINGS, type Settings } from "../lib/settings";
 import { SettingsDialog } from "./SettingsDialog";
 
 function renderDialog(overrides: Partial<React.ComponentProps<typeof SettingsDialog>> = {}) {
+  const settings: Settings = {
+    ...DEFAULT_SETTINGS,
+    autoCleanCategories: ["user_temp", "browser_cache"],
+    exclusions: ["c:\\temp\\keep"],
+  };
   const props: React.ComponentProps<typeof SettingsDialog> = {
     open: true,
-    theme: "system",
-    language: "auto",
-    autoScan: true,
-    autoAppUpdates: true,
-    backgroundChecks: true,
-    backgroundIntervalHours: 3,
-    autoClean: false,
-    autoCleanCategories: ["user_temp", "browser_cache"],
+    settings,
     autostart: false,
-    startMinimized: true,
-    exclusions: ["c:\\temp\\keep"],
-    onThemeChange: vi.fn(),
-    onLanguageChange: vi.fn(),
-    onAutoScanChange: vi.fn(),
-    onAutoAppUpdatesChange: vi.fn(),
-    onBackgroundChecksChange: vi.fn(),
-    onBackgroundIntervalChange: vi.fn(),
-    onAutoCleanChange: vi.fn(),
-    onAutoCleanCategoriesChange: vi.fn(),
+    onSettingsChange: vi.fn(),
+    onReplaceSettings: vi.fn(),
     onAutostartChange: vi.fn(),
-    onStartMinimizedChange: vi.fn(),
     onAddExclusion: vi.fn(),
     onRemoveExclusion: vi.fn(),
     onClose: vi.fn(),
@@ -40,6 +39,7 @@ function renderDialog(overrides: Partial<React.ComponentProps<typeof SettingsDia
 describe("SettingsDialog", () => {
   beforeEach(async () => {
     await i18n.changeLanguage("en");
+    vi.mocked(copyToClipboard).mockClear();
   });
 
   afterEach(() => {
@@ -57,13 +57,13 @@ describe("SettingsDialog", () => {
 
     expect(screen.getByRole("dialog", { name: "Settings" })).toBeInTheDocument();
     await user.click(screen.getByRole("radio", { name: "Dark" }));
-    expect(props.onThemeChange).toHaveBeenCalledWith("dark");
+    expect(props.onSettingsChange).toHaveBeenCalledWith({ theme: "dark" });
 
-    await user.selectOptions(screen.getByLabelText("Language"), "ru");
-    expect(props.onLanguageChange).toHaveBeenCalledWith("ru");
+    await user.selectOptions(screen.getByLabelText("Language"), "de");
+    expect(props.onSettingsChange).toHaveBeenCalledWith({ language: "de" });
 
     await user.selectOptions(screen.getByLabelText("Check interval"), "12");
-    expect(props.onBackgroundIntervalChange).toHaveBeenCalledWith(12);
+    expect(props.onSettingsChange).toHaveBeenCalledWith({ backgroundIntervalHours: 12 });
   });
 
   it("keeps auto-clean categories disabled until scheduled auto-clean is on", async () => {
@@ -73,14 +73,17 @@ describe("SettingsDialog", () => {
     expect(browser).toBeDisabled();
 
     await user.click(screen.getByRole("switch", { name: /Clean safe user categories/ }));
-    expect(props.onAutoCleanChange).toHaveBeenCalledWith(true);
+    expect(props.onSettingsChange).toHaveBeenCalledWith({ autoClean: true });
 
     // Re-render with auto-clean enabled and another category set.
     rerender(
       <SettingsDialog
         {...props}
-        autoClean
-        autoCleanCategories={["user_temp", "browser_cache"]}
+        settings={{
+          ...props.settings,
+          autoClean: true,
+          autoCleanCategories: ["user_temp", "browser_cache"],
+        }}
       />,
     );
     const browserEnabled = screen.getByRole("checkbox", { name: "Browser caches" });
@@ -88,34 +91,61 @@ describe("SettingsDialog", () => {
     expect(browserEnabled).toBeChecked();
     expect(screen.getByRole("checkbox", { name: /Recycle Bin/ })).not.toBeChecked();
     await user.click(browserEnabled);
-    expect(props.onAutoCleanCategoriesChange).toHaveBeenCalledWith(["user_temp"]);
+    expect(props.onSettingsChange).toHaveBeenCalledWith({ autoCleanCategories: ["user_temp"] });
   });
 
   it("uses switches for boolean settings and responds to clicks on the visible track", async () => {
     const user = userEvent.setup();
     const { props } = renderDialog({
-      autoAppUpdates: true,
-      backgroundChecks: false,
+      settings: {
+        ...DEFAULT_SETTINGS,
+        autoAppUpdates: true,
+        backgroundChecks: false,
+      },
       autostart: false,
     });
 
     const autoUpdates = screen.getByRole("switch", {
       name: "Check for Rinse updates automatically",
     });
-    expect(autoUpdates).toHaveAttribute("aria-checked", "true");
+    expect(autoUpdates).toBeChecked();
     await user.click(autoUpdates);
-    expect(props.onAutoAppUpdatesChange).toHaveBeenCalledWith(false);
+    expect(props.onSettingsChange).toHaveBeenCalledWith({ autoAppUpdates: false });
 
     expect(screen.getByLabelText("Check interval")).toBeDisabled();
     const background = screen.getByRole("switch", {
       name: "Check for junk in the background",
     });
-    const thumb = background.querySelector(".switch-thumb");
-    expect(thumb).not.toBeNull();
-    await user.click(thumb as Element);
-    expect(props.onBackgroundChecksChange).toHaveBeenCalledWith(true);
+    const track = background.closest(".toggle")?.querySelector(".toggle-track");
+    expect(track).not.toBeNull();
+    await user.click(track as Element);
+    expect(props.onSettingsChange).toHaveBeenCalledWith({ backgroundChecks: true });
 
     expect(screen.getByRole("switch", { name: "Start minimized to the tray" })).toBeDisabled();
+    expect(screen.getByText(/Background checks run while Rinse is running/)).toBeInTheDocument();
+  });
+
+  it("copies settings as JSON and imports validated settings", async () => {
+    const user = userEvent.setup();
+    const { props } = renderDialog();
+
+    await user.click(screen.getByRole("button", { name: "Copy settings" }));
+    expect(copyToClipboard).toHaveBeenCalledWith(JSON.stringify(props.settings, null, 2));
+    expect(await screen.findByText("Settings copied to clipboard.")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Import settings" }));
+    const textarea = screen.getByLabelText("Settings JSON");
+    await user.type(textarea, "not json");
+    await user.click(screen.getByRole("button", { name: "Apply" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("That is not valid Rinse settings JSON.");
+    expect(props.onReplaceSettings).not.toHaveBeenCalled();
+
+    await user.clear(textarea);
+    await user.click(textarea);
+    await user.paste('{"theme":"dark","autoScan":false}');
+    await user.click(screen.getByRole("button", { name: "Apply" }));
+    expect(props.onReplaceSettings).toHaveBeenCalledWith({ theme: "dark", autoScan: false });
+    expect(await screen.findByText("Settings imported.")).toBeInTheDocument();
   });
 
   it("adds valid exclusions, reports invalid ones and removes existing entries", async () => {
@@ -132,7 +162,9 @@ describe("SettingsDialog", () => {
 
     await user.type(input, "relative\\path");
     await user.click(screen.getByRole("button", { name: "Add" }));
-    expect(screen.getByRole("alert")).toHaveTextContent("Enter an absolute folder path such as C:\\Folder.");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Enter an absolute folder path such as C:\\Folder.",
+    );
     expect(props.onAddExclusion).toHaveBeenCalledTimes(1);
 
     await user.clear(input);

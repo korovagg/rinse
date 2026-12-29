@@ -2,6 +2,29 @@
 
 All notable changes to Rinse are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Single Rust-owned settings store in `settings.json`: theme, language, startup scan, background checks and interval, auto-clean and its categories, exclusions, start minimized and the large-file threshold are shared by the UI and the tray/background worker. Legacy `background.json` values and old `rinse.*` localStorage keys are migrated once; the installer creates writable placeholders for `settings.json` and `notifications.json` and removes them on uninstall.
+- Settings can be copied to the clipboard as JSON and imported with validation from the Settings dialog.
+- Junk notifications are deduplicated through `notifications.json`: Rinse notifies when junk appears or changes noticeably and at most once per 24 hours for the same amount, and resets the state after cleaning or when no junk is left. Clicking a notification opens the window; clicking a Rinse update notification opens “What's new”.
+- Safe cancellation for category scans, elevated system scans and cleans. Cancellation is cooperative between categories and files, partial results remain visible, unfinished categories are marked as cancelled in the UI and history, and the elevated helper receives `cancel` control messages over the same verified named pipe. Special operations are never interrupted once started.
+- German, French, Spanish and Polish interface languages with full key and placeholder parity, plus localized Rust tray labels, tooltips, notifications and system-language detection.
+- Playwright end-to-end tests against a mocked Tauri IPC bridge, including scan/clean progress, cancellation, large-file search and cancellation, settings, copy/import, legacy migration, notification click actions and axe accessibility checks; CI now runs the E2E suite and `src-tauri` unit tests.
+- Unit tests for settings normalization and legacy migration, notification deduplication, cancellation between files/categories, helper control messages and the new settings UI.
+
+### Changed
+
+- Settings are loaded before the first render so the theme and language apply before the window is shown; the frontend no longer syncs preferences to `background.json`.
+- `App.tsx` split into components and hooks (`AppHeader`, `TabsBar`, `Banners`, `ActionBar`, `ItemsPanel`, `LogDrawer`, `AppFooter`, settings sections, `useSettings`, `useFocusTrap`); `styles.css` split into `base`, `table`, `dialogs`, `features` and `motion` sections.
+- Settings hint explaining that background checks run while Rinse is in the notification area and that autostart with minimized start keeps them running.
+- Muted and warning text colors in the light theme now meet WCAG AA contrast; modals trap keyboard focus and restore it on close; forced-colors styles cover switches, buttons and fields.
+
+### Fixed
+
+- The disabled “Start minimized to the tray” toggle no longer shows the native checkbox on top of the switch when autostart is off: checkbox styles are scoped to tables and auto-clean lists, and the `.toggle` input explicitly hides its native appearance.
+
 ## [0.2.0] - 2026-12-28
 
 ### Added

@@ -21,11 +21,12 @@
 - **Clean tab** — every category shows its size and file count. Safe categories are selected by default; advanced operations (Prefetch, Windows.old, the hibernation file, old restore points) are off by default and explain their consequences in the confirmation dialog. Locked or in-use files are skipped and counted in the report.
 - **Least privilege** — the UI runs without administrator rights. User-level categories are scanned and cleaned directly; system and advanced categories are measured and cleaned by the same executable started as an elevated helper over UAC (one prompt per check or clean).
 - **Exclusions** — folders you add in Settings are never scanned, measured or cleaned.
-- **Largest files** — searches all fixed drives for files at or above a chosen size (50 MB, 100 MB, 500 MB or 1 GB), shows the 500 largest and moves the selected ones to the Recycle Bin. A parallel directory walk reads names, sizes and dates straight from the directory listing without opening files, so a couple of million files are scanned in seconds and no administrator rights are needed. Windows, Program Files, ProgramData, system files and excluded folders are never offered.
+- **Largest files** - searches all fixed drives for files at or above a chosen size (50 MB, 100 MB, 500 MB or 1 GB), shows the 500 largest and moves the selected ones to the Recycle Bin. A parallel directory walk reads names, sizes and dates straight from the directory listing without opening files, so drives are searched quickly and no administrator rights are needed. Windows, Program Files, ProgramData, system files and excluded folders are never offered.
 - **Startup** — lists registry `Run` entries and both Startup folders with their enabled state. Switches write the same `StartupApproved` value Task Manager writes; entries are never deleted. User entries change directly, machine-wide entries go through the elevated helper.
-- **Background work** - closing the window to the tray destroys the WebView2 window and releases its memory; Rinse keeps running as a small native process for tray actions, background checks every 1/3/6/12/24 hours, notifications and scheduled auto-clean (off by default, only the safe user-level categories you pick - never system or advanced, and the Recycle Bin is off by default there). Opening the window recreates it instantly with the last cached scan.
-- **History, logs and diagnostics** — every clean run is recorded locally (`history.json`, last 200 runs); the log drawer shows the current session and copies diagnostics for a bug report.
-- **Settings** — theme (System / Light / Dark), language (Auto / English / Русский), startup scan, background checks and interval, scheduled auto-clean, autostart/start minimized, automatic Rinse update checks, excluded folders.
+- **Background work** - closing the window to the tray destroys the WebView2 window and releases its memory; Rinse keeps running as a small native process for tray actions, background checks every 1/3/6/12/24 hours, notifications and scheduled auto-clean (off by default, only the safe user-level categories you pick - never system or advanced, and the Recycle Bin is off by default there). Junk notifications are deduplicated: Rinse notifies when junk appears or changes noticeably and at most once per 24 hours for the same amount. Clicking a notification opens the window (a Rinse update notification opens “What's new”). Opening the window recreates it instantly with the last cached scan.
+- **Cancel safely** - category scans, elevated system scans and cleans can be cancelled from the header or progress area. Cancellation stops at safe points between categories or files, the current file operation completes, partial results stay visible and unfinished categories are marked as cancelled; special operations (Recycle Bin, hibernation, restore points, Windows.old) are never interrupted once started.
+- **History, logs and diagnostics** — every clean run is recorded locally (`history.json`, last 200 runs); cancelled runs record the bytes that were actually freed and are marked as cancelled. The log drawer shows the current session and copies diagnostics for a bug report.
+- **Settings** — theme (System / Light / Dark), language (Auto / English / Русский / Deutsch / Français / Español / Polski), startup scan, background checks and interval, scheduled auto-clean, autostart/start minimized, automatic Rinse update checks, excluded folders. All settings live in `settings.json` owned by Rust, can be copied and imported as JSON, and are applied immediately to the tray, background checks, timer and language.
 - **Tray** - closing the window closes it to the notification area; the tray menu opens the window, starts a scan or quits.
 - **Privacy** — no telemetry, analytics, crash reporting or accounts.
 
@@ -81,9 +82,11 @@ Rinse keeps its data next to `rinse.exe` (for the installer: `C:\Program Files\R
 
 - `logs\rinse.log` — log (rotated to `rinse.log.1` at 5 MB); this folder is writable by all users so the non-elevated UI can write its log.
 - `history.json` — local cleanup history (last 200 runs), written by the non-elevated UI.
-- `background.json` — background preferences (language, auto-scan, background checks, auto-clean, exclusions) so tray-only mode works before the first window is opened.
+- `settings.json` — all user settings (theme, language, startup scan, background checks and interval, auto-clean and its categories, exclusions, start minimized, large-file threshold), owned by Rust and shared by the UI and the tray/background worker. The installer creates an empty `{}` file with write access for Users; an empty placeholder is treated as missing so upgrades can migrate the old files.
+- `notifications.json` — state of the junk notification deduplication (last notified amount and time), shared by the UI and background worker.
+- `background.json` — legacy settings file from older versions. It is only read when `settings.json` is missing or still an empty installer placeholder and is not written by current versions.
 
-Settings live in the WebView's local storage (`rinse.*` keys) and are synced to `background.json`. Nothing is written to `%ProgramData%` or the registry, except the optional autostart entry (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, value `Rinse`) and the startup switches you change yourself.
+Settings are stored by Rust; the WebView's `localStorage` is only read once to migrate old `rinse.*` keys into `settings.json`, after which those legacy keys are removed and only the migration marker remains in local storage. Nothing is written to `%ProgramData%` or the registry, except the optional autostart entry (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, value `Rinse`) and the startup switches you change yourself.
 
 ## Privacy and network endpoints
 
@@ -100,6 +103,7 @@ Cleaning, file search and startup management work completely offline. The Update
 
 - The UI runs without administrator rights; privileged operations run in a short-lived elevated helper started through UAC over a random named pipe. The helper only accepts category ids and startup entry identifiers — never filesystem paths to delete — and checks that the pipe belongs to the Rinse executable.
 - The largest-files tool only moves regular files to the Recycle Bin. Each path is re-validated right before moving: any junction or symlink in the path is rejected, 8.3 short names are resolved, the real path is compared against protected locations and exclusions, and the verified canonical path is what gets recycled.
+- Cancellation is cooperative and only happens at safe points between categories or files; the current file operation completes and special operations that have already started (Recycle Bin, hibernation, restore points, `Windows.old`) are never interrupted.
 - Scheduled auto-clean never runs elevated, never touches system or advanced categories, and never touches excluded folders. It is off by default.
 - Cleanup is permanent for junk categories, like Windows Disk Cleanup: the confirmation dialog lists every selected category, the total size and warnings for advanced operations. Excluded folders are never touched.
 - Rinse is not affiliated with Microsoft, Google, Mozilla, Opera, Discord, Slack or any other vendor mentioned in the category descriptions. All trademarks belong to their owners.
@@ -110,22 +114,25 @@ Cleaning, file search and startup management work completely offline. The Update
 <details>
 <summary>Tested configuration and known gaps</summary>
 
-Unit tests cover the cleanup core (path patterns, exclusions, measuring, tolerant deletion including locked files, read-only files and junctions, the helper protocol, history, the largest-files scanner and its truncation, startup blob encoding, command-line parsing, restore-point selection) and the UI (selection rules, Clean table, confirmation dialogs, Largest files tab, Startup tab, Settings dialog, toasts, modal presence, hotkeys, i18n parity).
+Unit tests cover the cleanup core (path patterns, exclusions, measuring, tolerant deletion including locked files, read-only files and junctions, settings normalization and legacy migration, notification deduplication, cancellation at safe points, the helper protocol including `cancel`, history, the largest-files scanner and its truncation, startup blob encoding, command-line parsing, restore-point selection) and the UI (selection rules, Clean table, confirmation dialogs, Largest files tab, Startup tab, Settings dialog including import/export, toasts, modal presence, hotkeys, i18n parity and placeholders).
+
+Playwright end-to-end tests run the real React app against a mocked Tauri IPC bridge and cover scanning and cleaning with progress, cancelling scans and cleaning, largest-file search and cancellation, settings editing (including the disabled toggle regression), settings copy/import, legacy localStorage migration, notification click actions, and axe accessibility checks on the main screen and settings. CI also runs the `src-tauri` unit tests and the E2E suite on `windows-latest`.
 
 Checked on Windows 11 and Windows 10 (x64):
 
 - the app starts, scans user-level categories automatically, registers the tray icon and writes `logs\rinse.log`;
-- system and advanced categories through the elevated helper (UAC prompt per check or clean): measuring, a mixed user + system clean (~4.6 GB, with locked files reported as partial), Prefetch, `powercfg /h off` (hibernation file removed), old restore points (the newest copy kept), and history entries — all as designed; `Windows.old` was not present on the test PC;
+- system and advanced categories through the elevated helper (UAC prompt per check or clean): measuring, a mixed user + system clean with locked files reported as partial, Prefetch, `powercfg /h off` (hibernation file removed), old restore points (the newest copy kept), and history entries — all as designed; `Windows.old` was not present on the test PC;
 - switching a per-user Run entry (no UAC) and an all-users Run entry (through the helper, with UAC): the `StartupApproved` values and the UI switches matched and the entries were restored;
 - background mode (`RINSE_BACKGROUND_INTERVAL_SECS` dev override): closing the window destroys WebView2 while `rinse.exe` stays in the tray, the last scan is cached for the recreated window, `--minimized` runs a silent startup scan, and the scheduled Rust tick scans, updates the tooltip and runs auto-clean (recorded in `history.json` as `auto_clean`, with the Recycle Bin untouched unless enabled);
-- largest files: ~2.03 million files on two fixed drives scanned in about 8 seconds, top 500 listed, a 150 MB file moved to the Recycle Bin and recorded in the history;
+- largest files: directory scan, top-500 list, a file moved to the Recycle Bin and recorded in the history;
 - the ignored live tests for moving a file to the Recycle Bin and toggling a per-user Run entry;
 - release pipeline (NSIS installer, updater signature, `latest.json`) and in-app self-updates on v0.1.0 and v0.2.0.
 
 Not verified on real hardware yet:
 
 - removing `Windows.old` / `$WINDOWS.~BT` (not present on the test PC) — covered by unit tests only;
-- Windows notification delivery and autostart at sign-in (`HKCU\...\Run` with `--minimized`);
+- clicking real Windows toast notifications (delivery and the `on_action` click path are not exercised by an automated live test; the pending-action handling is covered by the Playwright IPC mock and the Rust wiring is covered by compilation);
+- autostart at sign-in (`HKCU\...\Run` with `--minimized`);
 - non-x64 builds.
 
 If you run into a problem in one of these areas, open an issue with the relevant lines from `logs\rinse.log` (for the installer: `C:\Program Files\Rinse\logs\rinse.log`).
@@ -143,11 +150,13 @@ pnpm check          # i18n key parity and version consistency
 pnpm typecheck
 pnpm test           # frontend unit tests (vitest)
 pnpm build          # typecheck + production frontend build
+pnpm test:e2e       # Playwright E2E + axe checks against mocked Tauri IPC
 cargo fmt --manifest-path crates/rinse-core/Cargo.toml --check
 cargo fmt --manifest-path src-tauri/Cargo.toml --check
 cargo clippy --manifest-path crates/rinse-core/Cargo.toml --all-targets -- -D warnings
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 cargo test --manifest-path crates/rinse-core/Cargo.toml --lib   # unit tests
+cargo test --manifest-path src-tauri/Cargo.toml --lib           # background worker tests
 pnpm tauri build    # NSIS installer in src-tauri/target/release/bundle/nsis/
 ```
 
@@ -163,7 +172,7 @@ pnpm tauri build
 
 Useful environment variables for development:
 
-- `RINSE_DATA_DIR` — override the data root (logs, history, background preferences); by default they live in the folder that contains the executable.
+- `RINSE_DATA_DIR` — override the data root (logs, history, `settings.json`, `notifications.json`); by default they live in the folder that contains the executable.
 - `RINSE_BACKGROUND_INTERVAL_SECS` — development only: shortens the background check timer (seconds, at least 5) so background checks and scheduled auto-clean can be verified without waiting for hours.
 - `RUST_LOG` — log filter (default `info`).
 
@@ -176,11 +185,13 @@ cargo test --manifest-path crates/rinse-core/Cargo.toml --lib -- --ignored --noc
 ## Project layout
 
 ```
-src/                     React + TypeScript UI (tabs, tables, dialogs, i18n dictionaries)
+src/                     React + TypeScript UI (components, hooks, settings, tabs, dialogs,
+                         split CSS sections, i18n dictionaries)
+tests/e2e/               Playwright E2E tests and the mocked Tauri IPC bridge
 crates/rinse-core/       Rust core: cleanup category registry, path patterns, exclusions,
                          measuring and deletion, Recycle Bin / hibernation / restore points /
                          Windows.old cleaners, largest-files scanner, startup entries,
-                         helper protocol, history
+                         helper protocol, settings, notification dedup, history
 src-tauri/               Tauri shell: commands, elevated helper, tray, per-machine NSIS bundle
 docs/                    Category reference, release and winget notes
 packaging/winget/        winget manifest templates

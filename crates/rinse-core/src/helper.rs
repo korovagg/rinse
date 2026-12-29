@@ -30,16 +30,39 @@ pub enum HelperRequest {
     },
 }
 
+/// Out-of-band control message sent by the UI over the helper pipe while a scan or clean job is
+/// running. Cancellation stops at the next safe point (between categories or files); a special
+/// operation already in progress completes normally.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HelperControl {
+    Cancel,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum HelperMessage {
-    ScanProgress { progress: ScanProgress },
-    ScanFinished { categories: Vec<CategoryScan> },
-    CleanProgress { progress: CleanProgress },
-    CleanFinished { summary: CleanSummary },
+    ScanProgress {
+        progress: ScanProgress,
+    },
+    ScanFinished {
+        categories: Vec<CategoryScan>,
+        #[serde(default)]
+        cancelled: bool,
+    },
+    CleanProgress {
+        progress: CleanProgress,
+    },
+    CleanFinished {
+        summary: CleanSummary,
+    },
     StartupToggled,
-    Log { line: String },
-    Error { error: AppError },
+    Log {
+        line: String,
+    },
+    Error {
+        error: AppError,
+    },
 }
 
 impl HelperMessage {
@@ -65,6 +88,10 @@ pub fn parse_request(line: &str) -> Option<HelperRequest> {
 }
 
 pub fn parse_message(line: &str) -> Option<HelperMessage> {
+    serde_json::from_str(line).ok()
+}
+
+pub fn parse_control(line: &str) -> Option<HelperControl> {
     serde_json::from_str(line).ok()
 }
 
@@ -115,6 +142,15 @@ mod tests {
     }
 
     #[test]
+    fn controls_round_trip() {
+        let line = encode_line(&HelperControl::Cancel).unwrap();
+        assert_eq!(line, "\"cancel\"");
+        assert_eq!(parse_control(&line), Some(HelperControl::Cancel));
+        assert!(parse_control("not json").is_none());
+        assert!(parse_control(r#"{"method":"clean_system"}"#).is_none());
+    }
+
+    #[test]
     fn messages_round_trip_and_mark_terminal() {
         let message = HelperMessage::ScanFinished {
             categories: vec![CategoryScan {
@@ -127,11 +163,32 @@ mod tests {
                 files: 1,
                 error: None,
             }],
+            cancelled: false,
         };
         assert!(message.is_terminal());
         assert!(matches!(
             parse_message(&encode_line(&message).unwrap()),
-            Some(HelperMessage::ScanFinished { categories }) if categories[0].id == "windows_temp"
+            Some(HelperMessage::ScanFinished { categories, cancelled: false })
+                if categories[0].id == "windows_temp"
+        ));
+        let cancelled = HelperMessage::ScanFinished {
+            categories: vec![],
+            cancelled: true,
+        };
+        assert!(matches!(
+            parse_message(&encode_line(&cancelled).unwrap()),
+            Some(HelperMessage::ScanFinished {
+                cancelled: true,
+                ..
+            })
+        ));
+        // Older helper messages without the new field still parse.
+        assert!(matches!(
+            parse_message(r#"{"type":"scan_finished","categories":[]}"#),
+            Some(HelperMessage::ScanFinished {
+                cancelled: false,
+                ..
+            })
         ));
 
         let progress = HelperMessage::CleanProgress {
@@ -161,11 +218,16 @@ mod tests {
             Some(HelperMessage::Error { error }) if error.code == ErrorCode::ElevationCancelled
         ));
         assert!(HelperMessage::StartupToggled.is_terminal());
-        assert!(HelperMessage::ScanFinished { categories: vec![] }.is_terminal());
+        assert!(HelperMessage::ScanFinished {
+            categories: vec![],
+            cancelled: false
+        }
+        .is_terminal());
         assert!(HelperMessage::CleanFinished {
             summary: CleanSummary {
                 results: vec![],
-                freed_bytes: 0
+                freed_bytes: 0,
+                cancelled: false,
             }
         }
         .is_terminal());

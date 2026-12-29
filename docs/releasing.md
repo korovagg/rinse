@@ -90,5 +90,5 @@ independent of Authenticode — both are applied to the same installer.
       (`links::ALLOWED_OPEN_HOSTS`).
 - [ ] `docs/categories.md` matches `crates/rinse-core/src/categories.rs`.
 - [ ] Dependencies are current; `cargo audit` / `pnpm audit` reviewed (optional, not part of CI).
-- [ ] Clean-machine check on Windows 10 22H2 and Windows 11, English and Russian locales,
+- [ ] Clean-machine check on Windows 10 22H2 and Windows 11, in each supported UI language,
       including system/advanced categories through the elevated helper.

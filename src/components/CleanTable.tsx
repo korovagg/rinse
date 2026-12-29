@@ -161,6 +161,16 @@ function CategoryRow({ scan, selected, rowState, scanning, busy, onToggle }: Cat
           {result.error ? <ErrorText error={result.error} showDetail /> : null}
         </div>
       );
+    } else if (result.status === "cancelled") {
+      status = (
+        <div className="status-failed status-cancelled">
+          <span className="pill pill-muted">
+            {result.freedBytes > 0
+              ? t("clean.result.cancelledPartial", { size })
+              : t("clean.result.cancelled")}
+          </span>
+        </div>
+      );
     } else {
       status = <span className="pill pill-muted">{t("clean.result.skipped")}</span>;
     }

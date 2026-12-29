@@ -68,11 +68,13 @@ pub fn clean(env: &dyn Fn(&str) -> Option<String>) -> AppResult<CleanOutcome> {
             freed_bytes: before,
             deleted_files: u64::from(before > 0),
             skipped_files: 0,
+            cancelled: false,
         }),
         Some(_) => Ok(CleanOutcome {
             freed_bytes: 0,
             deleted_files: 0,
             skipped_files: 1,
+            cancelled: false,
         }),
     }
 }

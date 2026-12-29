@@ -127,6 +127,37 @@ describe("applying clean results", () => {
   it("reports which ids leave the selection", () => {
     expect(cleanedIds(summary)).toEqual(["user_temp", "browser_cache"]);
   });
+
+  it("keeps cancelled categories untouched and out of the cleaned set", () => {
+    const cancelledSummary: CleanSummary = {
+      freedBytes: 1000,
+      cancelled: true,
+      results: [
+        {
+          id: "user_temp",
+          status: "done",
+          freedBytes: 1000,
+          deletedFiles: 3,
+          skippedFiles: 0,
+          error: null,
+        },
+        {
+          id: "browser_cache",
+          status: "cancelled",
+          freedBytes: 0,
+          deletedFiles: 0,
+          skippedFiles: 0,
+          error: null,
+        },
+      ],
+    };
+    const updated = applyCleanResults([userTemp, browserCache], cancelledSummary);
+    expect(updated?.map((item) => [item.id, item.bytes])).toEqual([
+      ["user_temp", 0],
+      ["browser_cache", 500],
+    ]);
+    expect(cleanedIds(cancelledSummary)).toEqual(["user_temp"]);
+  });
 });
 
 describe("scheduled auto-clean", () => {

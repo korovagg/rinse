@@ -14,13 +14,14 @@ mod window;
 
 pub use rinse_core::{
     autostart, categories, clean, clipboard, decode, delete, errors, exclusions, helper,
-    hibernation, history, large_files, links, log, model, paths, pattern, process, recycle,
-    restore_points, scan, startup, state, windows_old,
+    hibernation, history, large_files, links, log, model, notifications, paths, pattern, process,
+    recycle, restore_points, scan, settings, startup, state, windows_old,
 };
 
 use std::sync::atomic::Ordering;
 
 use tauri::Manager;
+use tauri_plugin_notification::NotificationExt;
 
 use crate::state::AppState;
 
@@ -55,24 +56,43 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState::new())
         .manage(tray::BackgroundChecks::default())
+        .manage(elevated::HelperControlState::default())
         .setup(move |app| {
-            let prefs = background::load_prefs();
+            let settings_now = settings::load(&paths::data_dir());
+            let language = settings_now.effective_language();
             {
                 let checks = app.state::<tray::BackgroundChecks>();
                 checks
                     .enabled
-                    .store(prefs.background_checks, Ordering::SeqCst);
+                    .store(settings_now.background_checks, Ordering::SeqCst);
                 checks.interval_secs.store(
-                    background::background_interval_secs(prefs.background_interval_hours),
+                    background::background_interval_secs(settings_now.background_interval_hours),
                     Ordering::SeqCst,
                 );
             }
-            tray::setup(app, &prefs.language)?;
-            app.manage(background::BackgroundState::new(prefs.clone()));
+            tray::setup(app, &language)?;
+            app.manage(background::BackgroundState::new(settings_now.clone()));
+
+            // Clicking a toast brings up the window; `kind` tells the UI whether to open the
+            // "What's new" dialog for an app update.
+            let handle = app.handle().clone();
+            let _ = app.notification().on_action(move |action| {
+                if action.action_id() != "tap" {
+                    return;
+                }
+                let kind = action
+                    .notification()
+                    .and_then(|notification| notification.extra().get("kind"))
+                    .and_then(|value| value.as_str())
+                    .unwrap_or("junk")
+                    .to_string();
+                background::handle_notification_action(&handle, &kind);
+            });
+
             tray::spawn_background_timer(app.handle().clone());
             autostart::refresh_if_enabled();
             if start_minimized {
-                background::spawn_startup_checks(app.handle().clone(), &prefs);
+                background::spawn_startup_checks(app.handle().clone(), &settings_now);
             } else {
                 window::show_main_window(app.handle());
             }
@@ -101,6 +121,8 @@ pub fn run() {
             commands::scan_user_junk,
             commands::scan_system_junk,
             commands::clean_junk,
+            commands::cancel_scan,
+            commands::cancel_clean,
             commands::scan_large_files,
             commands::cancel_large_scan,
             commands::delete_large_files,
@@ -110,7 +132,10 @@ pub fn run() {
             commands::get_history,
             commands::open_data_folder,
             commands::copy_to_clipboard,
-            commands::sync_background_prefs,
+            commands::get_settings,
+            commands::save_settings,
+            commands::notify_junk,
+            commands::take_pending_notification_action,
             commands::set_tray_size,
             commands::take_pending_check,
             commands::get_last_scan,

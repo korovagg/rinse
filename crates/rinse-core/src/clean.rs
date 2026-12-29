@@ -14,6 +14,7 @@ use crate::pattern::resolve_pattern;
 use crate::recycle;
 use crate::restore_points;
 use crate::scan::{real_env, Env};
+use crate::state::ControlFlags;
 use crate::windows_old;
 
 /// Sink for clean progress and log lines (Tauri events, helper pipe messages or a test recorder).
@@ -61,33 +62,61 @@ pub fn resolve_ids(ids: &[String], require_admin: bool) -> AppResult<Vec<&'stati
 pub fn clean_user_categories(
     ids: &[String],
     exclusions: &[String],
+    control: &ControlFlags,
     events: &dyn CleanEvents,
 ) -> AppResult<CleanSummary> {
     let defs = resolve_ids(ids, false)?;
-    Ok(clean_defs(&defs, exclusions, &real_env, events))
+    Ok(clean_defs(&defs, exclusions, &real_env, control, events))
 }
 
 /// Cleans system and advanced categories (elevated helper only).
 pub fn clean_system_categories(
     ids: &[String],
     exclusions: &[String],
+    control: &ControlFlags,
     events: &dyn CleanEvents,
 ) -> AppResult<CleanSummary> {
     let defs = resolve_ids(ids, true)?;
-    Ok(clean_defs(&defs, exclusions, &real_env, events))
+    Ok(clean_defs(&defs, exclusions, &real_env, control, events))
 }
 
-/// Cleans the given categories in order and aggregates the results.
+/// Cleans the given categories in order and aggregates the results. Cancellation is checked
+/// between categories and between files: the current file operation always completes, and
+/// special (dangerous) operations are never interrupted once started. Categories that were not
+/// finished are reported as `CleanStatus::Cancelled`.
 pub fn clean_defs(
     defs: &[&CategoryDef],
     exclusions: &[String],
     env: Env,
+    control: &ControlFlags,
     events: &dyn CleanEvents,
 ) -> CleanSummary {
     let exclusions = sanitize_exclusions(exclusions);
     let mut results = Vec::with_capacity(defs.len());
     let mut total_freed = 0u64;
+    let mut cancelled = false;
     for def in defs {
+        if cancelled || control.job_cancelled() {
+            cancelled = true;
+            let result = CategoryCleanResult {
+                id: def.id.to_string(),
+                status: CleanStatus::Cancelled,
+                freed_bytes: 0,
+                deleted_files: 0,
+                skipped_files: 0,
+                error: None,
+            };
+            events.progress(CleanProgress {
+                id: result.id.clone(),
+                phase: CleanPhase::Cancelled,
+                freed_bytes: Some(0),
+                deleted_files: Some(0),
+                skipped_files: Some(0),
+                error: None,
+            });
+            results.push(result);
+            continue;
+        }
         events.progress(CleanProgress {
             id: def.id.to_string(),
             phase: CleanPhase::Cleaning,
@@ -97,9 +126,12 @@ pub fn clean_defs(
             error: None,
         });
         events.log(&format!("cleaning {}", def.id));
-        let result = match clean_one(def, &exclusions, env, events) {
+        let result = match clean_one(def, &exclusions, env, events, control) {
             Ok(outcome) => {
-                let status = if outcome.skipped_files > 0 {
+                let status = if outcome.cancelled {
+                    cancelled = true;
+                    CleanStatus::Cancelled
+                } else if outcome.skipped_files > 0 {
                     CleanStatus::Partial
                 } else {
                     CleanStatus::Done
@@ -127,17 +159,25 @@ pub fn clean_defs(
             }
         };
         total_freed += result.freed_bytes;
-        events.log(&format!(
-            "finished {}: {} byte(s) freed, {} file(s) deleted, {} skipped",
-            result.id, result.freed_bytes, result.deleted_files, result.skipped_files
-        ));
+        if result.status == CleanStatus::Cancelled {
+            events.log(&format!(
+                "cancelled {}: {} byte(s) freed, {} file(s) deleted, {} skipped",
+                result.id, result.freed_bytes, result.deleted_files, result.skipped_files
+            ));
+        } else {
+            events.log(&format!(
+                "finished {}: {} byte(s) freed, {} file(s) deleted, {} skipped",
+                result.id, result.freed_bytes, result.deleted_files, result.skipped_files
+            ));
+        }
+        let phase = match result.status {
+            CleanStatus::Failed => CleanPhase::Failed,
+            CleanStatus::Cancelled => CleanPhase::Cancelled,
+            _ => CleanPhase::Done,
+        };
         events.progress(CleanProgress {
             id: result.id.clone(),
-            phase: if result.status == CleanStatus::Failed {
-                CleanPhase::Failed
-            } else {
-                CleanPhase::Done
-            },
+            phase,
             freed_bytes: Some(result.freed_bytes),
             deleted_files: Some(result.deleted_files),
             skipped_files: Some(result.skipped_files),
@@ -148,6 +188,7 @@ pub fn clean_defs(
     CleanSummary {
         results,
         freed_bytes: total_freed,
+        cancelled,
     }
 }
 
@@ -156,37 +197,75 @@ fn clean_one(
     exclusions: &[String],
     env: Env,
     events: &dyn CleanEvents,
+    control: &ControlFlags,
 ) -> AppResult<CleanOutcome> {
     match def.kind {
         CategoryKind::Files(targets) => {
+            if control.job_cancelled() {
+                return Ok(CleanOutcome {
+                    cancelled: true,
+                    ..CleanOutcome::default()
+                });
+            }
             let mut outcome = CleanOutcome::default();
             for target in targets {
-                outcome.add(clean_target(target, exclusions, env));
+                if control.job_cancelled() {
+                    outcome.cancelled = true;
+                    break;
+                }
+                outcome.add(clean_target(target, exclusions, env, control));
+                if outcome.cancelled {
+                    break;
+                }
             }
             Ok(outcome)
         }
-        CategoryKind::Special(kind) => match kind {
-            SpecialKind::RecycleBin => recycle::empty(),
-            SpecialKind::Hibernation => hibernation::clean(env),
-            SpecialKind::RestorePoints => restore_points::clean(),
-            SpecialKind::WindowsOld => {
-                windows_old::clean(env, exclusions, &|line| events.log(line))
+        CategoryKind::Special(kind) => {
+            // Special operations (Recycle Bin, hibernation, restore points, Windows.old) are
+            // dangerous or externally visible: once started they always run to completion.
+            if control.job_cancelled() {
+                return Ok(CleanOutcome {
+                    cancelled: true,
+                    ..CleanOutcome::default()
+                });
             }
-        },
+            match kind {
+                SpecialKind::RecycleBin => recycle::empty(),
+                SpecialKind::Hibernation => hibernation::clean(env),
+                SpecialKind::RestorePoints => restore_points::clean(),
+                SpecialKind::WindowsOld => {
+                    windows_old::clean(env, exclusions, &|line| events.log(line))
+                }
+            }
+        }
     }
 }
 
-fn clean_target(target: &FileTarget, exclusions: &[String], env: Env) -> CleanOutcome {
+fn clean_target(
+    target: &FileTarget,
+    exclusions: &[String],
+    env: Env,
+    control: &ControlFlags,
+) -> CleanOutcome {
+    let cancel = || control.job_cancelled();
     let options = DeleteOptions {
         exclusions,
         min_age: Duration::from_secs(u64::from(target.min_age_hours) * 3600),
         skip_name_parts: target.skip_name_parts,
+        cancel: Some(&cancel),
     };
     let mut outcome = CleanOutcome::default();
     for path in resolve_pattern(target.pattern, env) {
+        if control.job_cancelled() {
+            outcome.cancelled = true;
+            break;
+        }
         match target.mode {
             TargetMode::DirContents => {
                 outcome.add(delete_dir_contents(&path, &options));
+                if outcome.cancelled {
+                    break;
+                }
             }
             TargetMode::File => {
                 if !path.is_file()
@@ -297,9 +376,11 @@ mod tests {
         let env = env_map(vec![("TEMP", temp.to_string_lossy().to_string())]);
         let def = categories::find("user_temp").unwrap();
         let events = Recorder::default();
-        let summary: CleanSummary = clean_defs(&[def], &[], &env, &events);
+        let control = ControlFlags::default();
+        let summary: CleanSummary = clean_defs(&[def], &[], &env, &control, &events);
 
         assert_eq!(summary.freed_bytes, 40);
+        assert!(!summary.cancelled);
         let result = &summary.results[0];
         assert_eq!(result.status, CleanStatus::Done);
         assert_eq!(result.deleted_files, 2);
@@ -340,9 +421,92 @@ mod tests {
         ];
         let def = categories::find("user_temp").unwrap();
         let events = Recorder::default();
-        let summary = clean_defs(&[def], &exclusions, &env, &events);
+        let control = ControlFlags::default();
+        let summary = clean_defs(&[def], &exclusions, &env, &control, &events);
         assert_eq!(summary.freed_bytes, 5);
         assert!(keep.join("precious.bin").exists());
         assert!(!temp.join("junk.bin").exists());
+    }
+
+    struct CancelOnFinishedEvents {
+        control: ControlFlags,
+        logs: Mutex<Vec<String>>,
+    }
+
+    impl CleanEvents for CancelOnFinishedEvents {
+        fn progress(&self, progress: CleanProgress) {
+            if progress.id == "user_temp" && progress.phase == CleanPhase::Done {
+                self.control.cancel_job();
+            }
+        }
+        fn log(&self, line: &str) {
+            self.logs.lock().unwrap().push(line.to_string());
+        }
+    }
+
+    #[test]
+    fn cancellation_between_categories_keeps_partial_results_and_marks_rest_cancelled() {
+        let base = tempfile::tempdir().unwrap();
+        let temp = base.path().join("Temp");
+        let crash = base.path().join("CrashDumps");
+        fs::create_dir_all(&temp).unwrap();
+        fs::create_dir_all(&crash).unwrap();
+        fs::write(temp.join("old.tmp"), vec![0u8; 10]).unwrap();
+        fs::write(crash.join("app.dmp"), vec![0u8; 20]).unwrap();
+        set_modified_days_ago(&temp.join("old.tmp"), 2);
+        set_modified_days_ago(&crash.join("app.dmp"), 2);
+
+        let env = env_map(vec![
+            ("TEMP", temp.to_string_lossy().to_string()),
+            ("LOCALAPPDATA", base.path().to_string_lossy().to_string()),
+        ]);
+        let control = ControlFlags::default();
+        let events = CancelOnFinishedEvents {
+            control: control.clone(),
+            logs: Mutex::new(Vec::new()),
+        };
+        let defs = vec![
+            categories::find("user_temp").unwrap(),
+            categories::find("crash_dumps").unwrap(),
+        ];
+        let summary = clean_defs(&defs, &[], &env, &control, &events);
+
+        assert!(summary.cancelled);
+        assert_eq!(summary.freed_bytes, 10);
+        assert_eq!(summary.results.len(), 2);
+        assert_eq!(summary.results[0].status, CleanStatus::Done);
+        assert_eq!(summary.results[0].freed_bytes, 10);
+        assert_eq!(summary.results[1].id, "crash_dumps");
+        assert_eq!(summary.results[1].status, CleanStatus::Cancelled);
+        assert_eq!(summary.results[1].freed_bytes, 0);
+        assert!(!temp.join("old.tmp").exists());
+        assert!(crash.join("app.dmp").exists());
+    }
+
+    #[test]
+    fn cancellation_during_a_category_stops_between_files_and_never_deletes_specials() {
+        let base = tempfile::tempdir().unwrap();
+        let temp = base.path().join("Temp");
+        fs::create_dir_all(&temp).unwrap();
+        for index in 0..4 {
+            let path = temp.join(format!("old-{index}.tmp"));
+            fs::write(&path, vec![0u8; 5]).unwrap();
+            set_modified_days_ago(&path, 2);
+        }
+        let env = env_map(vec![("TEMP", temp.to_string_lossy().to_string())]);
+        let control = ControlFlags::default();
+        let events = Recorder::default();
+        // Cancel after the first deletion request check.
+        control.cancel_job();
+        let def = categories::find("user_temp").unwrap();
+        let summary = clean_defs(&[def], &[], &env, &control, &events);
+        assert!(summary.cancelled);
+        assert_eq!(summary.results[0].status, CleanStatus::Cancelled);
+        assert_eq!(summary.results[0].freed_bytes, 0);
+        assert_eq!(fs::read_dir(&temp).unwrap().count(), 4);
+        assert_eq!(
+            events.progress.lock().unwrap().last().unwrap().phase,
+            CleanPhase::Cancelled
+        );
     }
 }

@@ -27,18 +27,20 @@ $env:RINSE_BACKGROUND_INTERVAL_SECS = "15"   # dev only: background checks every
 ## Checks to run before a pull request
 
 ```powershell
-pnpm check                                             # i18n key parity + version consistency
+pnpm check                                             # i18n key/placeholder parity + version consistency
 pnpm typecheck
 pnpm test
 pnpm build
-cargo fmt --manifest-path crates/rinse-core/Cargo.toml
-cargo fmt --manifest-path src-tauri/Cargo.toml
+pnpm test:e2e                                          # Playwright + axe against mocked Tauri IPC
+cargo fmt --manifest-path crates/rinse-core/Cargo.toml --check
+cargo fmt --manifest-path src-tauri/Cargo.toml --check
 cargo clippy --manifest-path crates/rinse-core/Cargo.toml --all-targets -- -D warnings
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 cargo test --manifest-path crates/rinse-core/Cargo.toml --lib
+cargo test --manifest-path src-tauri/Cargo.toml --lib
 ```
 
-All testable logic lives in the `rinse-core` crate; the Tauri shell is a thin adapter around it (commands, elevated helper transport, tray).
+The first E2E run needs Playwright Chromium: `pnpm exec playwright install chromium`. All testable logic lives in the `rinse-core` crate; the Tauri shell is a thin adapter around it (commands, elevated helper transport, tray).
 
 Live tests (the real Recycle Bin, the HKCU `Run` key, live WMI) are ignored by default:
 
@@ -46,16 +48,19 @@ Live tests (the real Recycle Bin, the HKCU `Run` key, live WMI) are ignored by d
 cargo test --manifest-path crates/rinse-core/Cargo.toml --lib -- --ignored --nocapture
 ```
 
-CI runs the same checks on `windows-latest` for every pull request.
+CI runs the same checks on `windows-latest` for every pull request, including the `src-tauri` unit tests and the Playwright E2E suite.
 
 ## Project conventions
 
-- **Language:** all code, identifiers, comments, logs, documentation and commit messages are in English. UI text exists only in `src/locales/*.json` and is referenced through `t("...")`; backend errors are structured codes (`ErrorCode` in `crates/rinse-core/src/errors.rs`) translated by the frontend.
-- **Error messages:** never return user-facing prose from Rust. Add an `ErrorCode` variant, use it in code, and add `errors.<snake_case>` to **every** locale — `pnpm check` fails otherwise.
+- **Language:** all code, identifiers, comments, logs, documentation and commit messages are in English. UI text exists only in `src/locales/*.json` and is referenced through `t("...")`; backend errors are structured codes (`ErrorCode` in `crates/rinse-core/src/errors.rs`) translated by the frontend. Rust-side tray labels, tooltips and notifications live in `src-tauri/src/background.rs` and cover all supported languages.
+- **Error messages:** never return user-facing prose from Rust. Add an `ErrorCode` variant, use it in code, and add `errors.<snake_case>` to **every** locale — `pnpm check` fails otherwise. Placeholders like `{{count}}` must match `en.json` in every locale.
+- **Settings:** `settings.json` is owned by Rust (`crates/rinse-core/src/settings.rs`). The UI loads it through `get_settings` and saves every change through `save_settings`; do not persist settings in `localStorage` (it is only read once to migrate legacy `rinse.*` keys). New settings need Rust normalization, TypeScript normalization in `src/lib/settings.ts`, and tests on both sides.
 - **Deletion safety:** a category may only delete inside the directories its own targets resolve to (or inside the category's own special-cleaner rules). Never accept filesystem paths from the frontend for junk cleaning — the elevated helper receives category ids only. Never follow or delete reparse points. Respect exclusions in both measuring and cleaning. The largest-files tool moves files to the Recycle Bin only; validation is repeated right before moving.
+- **Cancellation:** long-running scans and cleans check cancellation only at safe points (between categories and files); the current file operation completes. Special operations (Recycle Bin, hibernation, restore points, Windows.old) are never interrupted once started. The elevated helper receives `cancel` only as a control message on the same verified named pipe.
+- **Notifications:** junk notifications are deduplicated in Rust (`notifications.json`); clickable notifications carry `extra.kind` so the Rust `on_action` handler can route an update click to “What's new”.
 - **Startup entries:** never delete `Run` values or Startup folder items; only write the `StartupApproved` blob like Task Manager does, and only for entries that exist.
 - **Logging:** `tracing` only; never log file contents or secrets.
-- **Tests:** new cleanup rules, pattern handling, exclusion logic, selection rules and parsers need unit tests next to the code; UI behaviour needs component tests in `src/**/*.test.tsx`.
+- **Tests:** new cleanup rules, pattern handling, exclusion logic, selection rules and parsers need unit tests next to the code; UI behaviour needs component tests in `src/**/*.test.tsx`; user flows need Playwright E2E tests in `tests/e2e/`.
 
 ## Changing cleanup categories
 
@@ -66,11 +71,11 @@ CI runs the same checks on `windows-latest` for every pull request.
 
 ## Translations
 
-The UI ships in English and Russian. To add a language:
+The UI ships in English, Russian, German, French, Spanish and Polish. To add a language:
 
 1. Copy `src/locales/en.json` to `src/locales/<code>.json` and translate the values (keep the keys and `{{placeholders}}` intact; set `meta.locale` to your code).
-2. Register the language in `src/i18n.ts` (`SUPPORTED_LANGUAGES` and `resources`).
-3. Run `pnpm check` and `pnpm test` — key parity is enforced.
+2. Register the language in `src/i18n.ts` (`SUPPORTED_LANGUAGES` and `resources`), add it to the supported language lists in `crates/rinse-core/src/settings.rs` and add its tray/notification strings in `src-tauri/src/background.rs`.
+3. Run `pnpm check` and `pnpm test` — key and placeholder parity is enforced.
 
 Keep translations natural; product names (Rinse, Chrome, Edge, Firefox, Discord, Task Manager, etc.) stay as they are.
 

@@ -45,6 +45,8 @@ pub struct CleanOutcome {
     pub freed_bytes: u64,
     pub deleted_files: u64,
     pub skipped_files: u64,
+    /// True when cancellation stopped the operation at a safe point between files.
+    pub cancelled: bool,
 }
 
 impl CleanOutcome {
@@ -52,10 +54,11 @@ impl CleanOutcome {
         self.freed_bytes += other.freed_bytes;
         self.deleted_files += other.deleted_files;
         self.skipped_files += other.skipped_files;
+        self.cancelled |= other.cancelled;
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Clone, Copy)]
 pub struct DeleteOptions<'a> {
     /// Normalized exclusions (see [`crate::exclusions::sanitize_exclusions`]).
     pub exclusions: &'a [String],
@@ -63,6 +66,9 @@ pub struct DeleteOptions<'a> {
     pub min_age: Duration,
     /// File names containing any of these substrings (case-insensitive) stay untouched.
     pub skip_name_parts: &'a [&'a str],
+    /// Checked before each file/folder entry; when it returns true deletion stops at the next safe
+    /// point and the current file operation has already completed.
+    pub cancel: Option<&'a (dyn Fn() -> bool + Sync)>,
 }
 
 impl Default for DeleteOptions<'_> {
@@ -71,8 +77,13 @@ impl Default for DeleteOptions<'_> {
             exclusions: &[],
             min_age: Duration::ZERO,
             skip_name_parts: &[],
+            cancel: None,
         }
     }
+}
+
+fn is_cancelled(options: &DeleteOptions) -> bool {
+    options.cancel.is_some_and(|cancel| cancel())
 }
 
 fn cutoff_time(min_age: Duration) -> Option<SystemTime> {
@@ -136,10 +147,18 @@ fn delete_children(
     cutoff: Option<SystemTime>,
     outcome: &mut CleanOutcome,
 ) {
+    if is_cancelled(options) {
+        outcome.cancelled = true;
+        return;
+    }
     let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
     for entry in entries.flatten() {
+        if is_cancelled(options) {
+            outcome.cancelled = true;
+            return;
+        }
         let path = entry.path();
         let Ok(meta) = fs::symlink_metadata(&path) else {
             continue;
@@ -153,6 +172,9 @@ fn delete_children(
         let file_type = meta.file_type();
         if file_type.is_dir() {
             delete_children(&path, options, cutoff, outcome);
+            if outcome.cancelled {
+                return;
+            }
             // Removes the folder only when it is empty now; a locked file keeps it alive.
             let _ = fs::remove_dir(&path);
         } else if file_type.is_file() {
@@ -334,6 +356,50 @@ mod tests {
         assert!(!root.join("setupact.log").exists());
         assert!(root.join("Unattend.xml").exists());
         assert!(root.join("unattend_backup.xml").exists());
+    }
+
+    #[test]
+    fn cancellation_stops_between_files_without_corruption() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let base = tempfile::tempdir().unwrap();
+        let root = base.path().join("Temp");
+        for index in 0..5 {
+            write_file(&root.join(format!("file-{index}.tmp")), 1);
+        }
+        let checks = AtomicUsize::new(0);
+        let cancel = || checks.fetch_add(1, Ordering::SeqCst) >= 2;
+        let options = DeleteOptions {
+            cancel: Some(&cancel),
+            ..DeleteOptions::default()
+        };
+        let outcome = delete_dir_contents(&root, &options);
+        assert!(outcome.cancelled);
+        // Exactly one file was removed before the cancel check stopped the loop; the remaining
+        // files stay intact and the directory itself still exists.
+        assert_eq!(outcome.deleted_files, 1);
+        assert_eq!(outcome.freed_bytes, 1);
+        assert!(root.is_dir());
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 4);
+    }
+
+    #[test]
+    fn a_cancelled_operation_started_before_any_entry_does_not_delete_anything() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let base = tempfile::tempdir().unwrap();
+        let root = base.path().join("Temp");
+        write_file(&root.join("a.tmp"), 4);
+        let cancelled = AtomicBool::new(true);
+        let cancel = || cancelled.load(Ordering::SeqCst);
+        let options = DeleteOptions {
+            cancel: Some(&cancel),
+            ..DeleteOptions::default()
+        };
+        let outcome = delete_dir_contents(&root, &options);
+        assert!(outcome.cancelled);
+        assert_eq!(outcome.deleted_files, 0);
+        assert!(root.join("a.tmp").exists());
     }
 
     #[cfg(windows)]

@@ -40,6 +40,15 @@ pub struct CategoryScan {
     pub error: Option<AppError>,
 }
 
+/// Result of measuring user-level or system categories. When the user cancelled the scan,
+/// `categories` holds the categories measured before the cancellation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScanOutcome {
+    pub categories: Vec<CategoryScan>,
+    pub cancelled: bool,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CleanStatus {
@@ -47,6 +56,7 @@ pub enum CleanStatus {
     Partial,
     Failed,
     Skipped,
+    Cancelled,
 }
 
 /// Outcome of cleaning one category.
@@ -67,6 +77,8 @@ pub struct CategoryCleanResult {
 pub struct CleanSummary {
     pub results: Vec<CategoryCleanResult>,
     pub freed_bytes: u64,
+    #[serde(default)]
+    pub cancelled: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -95,6 +107,7 @@ pub enum CleanPhase {
     Done,
     Failed,
     Skipped,
+    Cancelled,
 }
 
 /// Emitted per category while a clean job runs.
@@ -142,6 +155,9 @@ pub struct HistoryEntry {
     /// Number of files moved to the Recycle Bin (large files runs only).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub files: Option<u64>,
+    /// True when the run was cancelled part-way through; the recorded bytes are still accurate.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cancelled: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -1,6 +1,8 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { useFocusTrap } from "../lib/useFocusTrap";
+
 interface ModalProps {
   titleId: string;
   title: string;
@@ -11,12 +13,14 @@ interface ModalProps {
   closing?: boolean;
 }
 
-/** Shared modal shell: backdrop click, Escape key and a focused close button. */
+/** Shared modal shell: backdrop click, Escape key, focus trap and a focused close button. */
 export function Modal({ titleId, title, onClose, children, className, closing = false }: ModalProps) {
   const { t } = useTranslation();
   const closeRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   const closingRef = useRef(closing);
+  useFocusTrap(dialogRef, true);
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -26,6 +30,7 @@ export function Modal({ titleId, title, onClose, children, className, closing = 
   // Focus and the Escape listener are set up once per mount: parent re-renders (log lines,
   // progress updates) must not move focus back to the close button.
   useEffect(() => {
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     closeRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && closingRef.current) {
@@ -36,7 +41,12 @@ export function Modal({ titleId, title, onClose, children, className, closing = 
       }
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      if (previous && previous.isConnected) {
+        previous.focus();
+      }
+    };
   }, []);
 
   return (
@@ -49,6 +59,7 @@ export function Modal({ titleId, title, onClose, children, className, closing = 
       }}
     >
       <div
+        ref={dialogRef}
         className={`modal${className ? ` ${className}` : ""}`}
         role="dialog"
         aria-modal="true"

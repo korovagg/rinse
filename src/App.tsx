@@ -1,35 +1,25 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getVersion } from "@tauri-apps/api/app";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
 import { AboutDialog } from "./components/AboutDialog";
-import { CleanTable } from "./components/CleanTable";
+import { ActionBar, BottomLinks } from "./components/ActionBar";
+import { AppFooter } from "./components/AppFooter";
+import { AppHeader } from "./components/AppHeader";
+import { Banners } from "./components/Banners";
 import { ConfirmCleanDialog } from "./components/ConfirmCleanDialog";
-import { DismissButton } from "./components/DismissButton";
-import { ErrorText } from "./components/ErrorText";
 import { HistoryDialog } from "./components/HistoryDialog";
+import { ItemsPanel } from "./components/ItemsPanel";
 import { LargeFilesTab, type LargeFilesHandle } from "./components/LargeFilesTab";
-import { LogoMark } from "./components/LogoMark";
+import { LogDrawer } from "./components/LogDrawer";
 import { Modal } from "./components/Modal";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { StartupTab, type StartupHandle } from "./components/StartupTab";
+import { TabsBar, type Tab } from "./components/TabsBar";
 import { Toasts, type ToastMessage, type ToastTone } from "./components/Toasts";
-import {
-  applyLanguageSetting,
-  normalizeLanguageSetting,
-  readLanguageSetting,
-  type LanguageSetting,
-} from "./i18n";
-import { applyThemeSetting, readThemeSetting, type ThemeSetting } from "./theme";
+import { applyLanguageSetting } from "./i18n";
+import { applyThemeSetting, type ThemeSetting } from "./theme";
 import {
   applyCleanResults,
   autoCleanIdsFor,
@@ -40,14 +30,18 @@ import {
 } from "./lib/clean";
 import { buildDiagnostics } from "./lib/diagnostics";
 import { asAppError } from "./lib/errors";
-import { formatBytes, formatCount } from "./lib/format";
+import { formatBytes } from "./lib/format";
 import { isFindShortcut } from "./lib/hotkeys";
 import {
   EVENTS,
+  cancelClean,
+  cancelLargeScan,
+  cancelScan,
   cleanJunk,
   copyToClipboard,
   getAutostart,
   getLastScan,
+  notifyJunk,
   onEvent,
   openDataFolder,
   openUrl,
@@ -55,8 +49,8 @@ import {
   scanUserJunk,
   setAutostart,
   setTraySize,
-  syncBackgroundPrefs,
   takePendingCheck,
+  takePendingNotificationAction,
   type AppError,
   type CategoryCleanResult,
   type CategoryScan,
@@ -66,37 +60,15 @@ import {
   type ScanProgress,
 } from "./lib/ipc";
 import { notify } from "./lib/notifications";
-import {
-  normalizeBackgroundInterval,
-  normalizeLargeThreshold,
-  readAutoAppUpdatesSetting,
-  readAutoCleanCategories,
-  readAutoCleanSetting,
-  readAutoScanSetting,
-  readBackgroundChecksSetting,
-  readBackgroundIntervalHours,
-  readExclusions,
-  readLargeThresholdMb,
-  readStartMinimizedSetting,
-  resolveAutoCleanIds,
-  writeAutoAppUpdatesSetting,
-  writeAutoCleanCategories,
-  writeAutoCleanSetting,
-  writeAutoScanSetting,
-  writeBackgroundChecksSetting,
-  writeBackgroundIntervalHours,
-  writeExclusions,
-  writeLargeThresholdMb,
-  writeStartMinimizedSetting,
-} from "./lib/preferences";
+import { normalizeExclusionPath, normalizeLargeThreshold, resolveAutoCleanIds } from "./lib/preferences";
+import type { Settings } from "./lib/settings";
 import { useAppUpdater } from "./lib/useAppUpdater";
 import { usePresence } from "./lib/usePresence";
+import { useSettings } from "./lib/useSettings";
 
 const REPO_URL = "https://github.com/korovagg/rinse";
 const MAX_LOG_LINES = 500;
 const STARTUP_UPDATE_DELAY_MS = 5000;
-
-type Tab = "clean" | "large" | "startup";
 
 async function isWindowHidden(): Promise<boolean> {
   try {
@@ -106,35 +78,26 @@ async function isWindowHidden(): Promise<boolean> {
   }
 }
 
-export default function App() {
+interface AppProps {
+  initialSettings: Settings;
+}
+
+export default function App({ initialSettings }: AppProps) {
   const { t, i18n } = useTranslation();
-  const resolvedLanguage = i18n.resolvedLanguage ?? i18n.language ?? "en";
-  const locale = resolvedLanguage;
+  const locale = i18n.resolvedLanguage ?? i18n.language ?? "en";
   const updater = useAppUpdater();
   const { checkForUpdates } = updater;
 
-  const [tab, setTab] = useState<Tab>("clean");
-  const [languageSetting, setLanguageSetting] = useState<LanguageSetting>(() =>
-    readLanguageSetting(),
+  const [jobError, setJobError] = useState<AppError | null>(null);
+  const { settings, updateSettings, replaceSettings } = useSettings(initialSettings, (error) =>
+    setJobError(asAppError(error)),
   );
-  const [themeSetting, setThemeSetting] = useState<ThemeSetting>(() => readThemeSetting());
+  const settingsRef = useRef(settings);
+  useEffect(() => {
+    settingsRef.current = settings;
+  }, [settings]);
 
-  // Preferences (localStorage).
-  const [autoScan, setAutoScan] = useState<boolean>(() => readAutoScanSetting());
-  const [autoAppUpdates, setAutoAppUpdates] = useState<boolean>(() => readAutoAppUpdatesSetting());
-  const [backgroundChecks, setBackgroundChecksState] = useState<boolean>(() =>
-    readBackgroundChecksSetting(),
-  );
-  const [backgroundIntervalHours, setBackgroundIntervalHours] = useState<number>(() =>
-    readBackgroundIntervalHours(),
-  );
-  const [startMinimized, setStartMinimized] = useState<boolean>(() => readStartMinimizedSetting());
-  const [autoClean, setAutoClean] = useState<boolean>(() => readAutoCleanSetting());
-  const [autoCleanCategories, setAutoCleanCategories] = useState<string[]>(() =>
-    readAutoCleanCategories(),
-  );
-  const [exclusions, setExclusions] = useState<string[]>(() => readExclusions());
-  const [largeThresholdMb, setLargeThresholdMb] = useState<number>(() => readLargeThresholdMb());
+  const [tab, setTab] = useState<Tab>("clean");
   const [autostart, setAutostartState] = useState(false);
 
   // Clean tab.
@@ -144,10 +107,11 @@ export default function App() {
   const [scanningCategories, setScanningCategories] = useState<string[]>([]);
   const [scanError, setScanError] = useState<AppError | null>(null);
   const [systemScanError, setSystemScanError] = useState<AppError | null>(null);
+  const [scanCancelled, setScanCancelled] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [rowStates, setRowStates] = useState<Record<string, RowState>>({});
   const [jobRunning, setJobRunning] = useState(false);
-  const [jobError, setJobError] = useState<AppError | null>(null);
+  const [jobCancelling, setJobCancelling] = useState(false);
   const [cleanSummary, setCleanSummary] = useState<CleanSummary | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
 
@@ -166,23 +130,23 @@ export default function App() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
+  const [pendingWhatsNew, setPendingWhatsNew] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [listenersReady, setListenersReady] = useState(false);
+  const [autoScanPending, setAutoScanPending] = useState(false);
 
   const largeRef = useRef<LargeFilesHandle>(null);
   const startupRef = useRef<StartupHandle>(null);
-  const tabsRef = useRef<HTMLElement>(null);
-  const [tabIndicator, setTabIndicator] = useState<{ left: number; width: number } | null>(null);
   const toastSeqRef = useRef(0);
   const notesPresence = usePresence(notesOpen && Boolean(updater.state.notes));
-  const logEndRef = useRef<HTMLDivElement | null>(null);
   const autoScanStartedRef = useRef(false);
-  const autoAppUpdatesRef = useRef(autoAppUpdates);
   const runUserScanRef = useRef<(manual: boolean) => Promise<void>>(async () => {});
   const backgroundHandlerRef = useRef<() => Promise<void>>(async () => {});
+  const notificationActionRef = useRef<() => Promise<void>>(async () => {});
   const userScansRef = useRef<CategoryScan[] | null>(userScans);
   const systemScansRef = useRef<CategoryScan[] | null>(systemScans);
-  const exclusionsRef = useRef<string[]>(exclusions);
+  const appliedThemeRef = useRef<ThemeSetting | null>(null);
+  const notifiedUpdateRef = useRef<string | null>(null);
 
   const pushToast = useCallback((tone: ToastTone, lines: string[]) => {
     const id = ++toastSeqRef.current;
@@ -194,17 +158,23 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    autoAppUpdatesRef.current = autoAppUpdates;
-  }, [autoAppUpdates]);
-  useEffect(() => {
     userScansRef.current = userScans;
   }, [userScans]);
   useEffect(() => {
     systemScansRef.current = systemScans;
   }, [systemScans]);
+
+  // Apply theme changes (animate cross-fades after the first resolved theme).
   useEffect(() => {
-    exclusionsRef.current = exclusions;
-  }, [exclusions]);
+    const previous = appliedThemeRef.current;
+    applyThemeSetting(settings.theme, previous !== null && previous !== settings.theme);
+    appliedThemeRef.current = settings.theme;
+  }, [settings.theme]);
+
+  // Apply language changes. Persistence is handled by the settings store.
+  useEffect(() => {
+    applyLanguageSetting(settings.language);
+  }, [settings.language]);
 
   useEffect(() => {
     void getVersion()
@@ -257,12 +227,15 @@ export default function App() {
   }, []);
 
   // Successful cleanups are transient: show a floating toast and drop the summary. When any
-  // category failed, the summary stays as a persistent warning banner instead.
+  // category failed or the clean was cancelled, the summary stays as a persistent banner instead.
   useEffect(() => {
     if (!cleanSummary || cleanSummary.freedBytes <= 0) {
       return;
     }
-    if (cleanSummary.results.some((result) => result.status === "failed")) {
+    if (
+      cleanSummary.cancelled ||
+      cleanSummary.results.some((result) => result.status === "failed")
+    ) {
       return;
     }
     pushToast("ok", [
@@ -271,7 +244,51 @@ export default function App() {
     setCleanSummary(null);
   }, [cleanSummary, locale, pushToast, t]);
 
-  // Backend events: scan progress, clean progress, results, log lines, tray and background ticks.
+  // A notification click is delivered as an action kind ("junk", "auto_clean" or "updater"). The
+  // handler consumes the pending action from Rust, so it works both while the window exists and
+  // on the first launch triggered by clicking a toast.
+  const updaterStatusRef = useRef(updater.state.status);
+  useEffect(() => {
+    updaterStatusRef.current = updater.state.status;
+  }, [updater.state.status]);
+  const consumeNotificationAction = useCallback(async () => {
+    try {
+      const kind = await takePendingNotificationAction();
+      if (!kind) {
+        return;
+      }
+      if (kind === "updater") {
+        setPendingWhatsNew(true);
+        // An already available update opens "What's new" right away via the effect below; in any
+        // other state a fresh check runs first and the effect opens the dialog when it finishes.
+        if (updaterStatusRef.current !== "available") {
+          void checkForUpdates(false);
+        }
+      }
+    } catch {
+      // Ignore notification action failures.
+    }
+  }, [checkForUpdates]);
+  useEffect(() => {
+    notificationActionRef.current = consumeNotificationAction;
+  }, [consumeNotificationAction]);
+
+  useEffect(() => {
+    if (!pendingWhatsNew) {
+      return;
+    }
+    if (updater.state.status === "available") {
+      if (updater.state.notes) {
+        setNotesOpen(true);
+      }
+      setPendingWhatsNew(false);
+    } else if (updater.state.status === "upToDate" || updater.state.status === "error") {
+      setPendingWhatsNew(false);
+    }
+  }, [pendingWhatsNew, updater.state]);
+
+  // Backend events: scan progress, clean progress, results, log lines, tray, notifications and
+  // background ticks.
   useEffect(() => {
     const unlisteners: Array<() => void> = [];
     let disposed = false;
@@ -300,9 +317,11 @@ export default function App() {
               ? "failed"
               : progress.phase === "skipped"
                 ? "skipped"
-                : skippedFiles > 0
-                  ? "partial"
-                  : "done";
+                : progress.phase === "cancelled"
+                  ? "cancelled"
+                  : skippedFiles > 0
+                    ? "partial"
+                    : "done";
           const result: CategoryCleanResult = {
             id: progress.id,
             status,
@@ -329,12 +348,16 @@ export default function App() {
       const unlistenBackground = await onEvent(EVENTS.backgroundCheck, () => {
         void backgroundHandlerRef.current();
       });
+      const unlistenNotification = await onEvent(EVENTS.notificationAction, () => {
+        void notificationActionRef.current();
+      });
       const all = [
         unlistenScan,
         unlistenClean,
         unlistenLog,
         unlistenTray,
         unlistenBackground,
+        unlistenNotification,
       ];
       if (disposed) {
         all.forEach((unlisten) => unlisten());
@@ -353,44 +376,14 @@ export default function App() {
 
   // Non-blocking self-update check a few seconds after startup (failures stay silent).
   useEffect(() => {
-    if (!autoAppUpdates) {
+    if (!settings.autoAppUpdates) {
       return;
     }
     const timer = window.setTimeout(() => {
       void checkForUpdates(false);
     }, STARTUP_UPDATE_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [autoAppUpdates, checkForUpdates]);
-
-  useEffect(() => {
-    if (logOpen) {
-      logEndRef.current?.scrollIntoView({ block: "end" });
-    }
-  }, [logs, logOpen]);
-
-  // Keep the window-less Rust background worker, tray labels, tooltip and notifications in sync
-  // with settings, exclusions and the UI language.
-  useEffect(() => {
-    void syncBackgroundPrefs({
-      language: resolvedLanguage,
-      autoScan,
-      autoAppUpdates,
-      backgroundChecks,
-      backgroundIntervalHours,
-      autoClean,
-      autoCleanCategories,
-      exclusions,
-    }).catch(() => {});
-  }, [
-    resolvedLanguage,
-    autoScan,
-    autoAppUpdates,
-    backgroundChecks,
-    backgroundIntervalHours,
-    autoClean,
-    autoCleanCategories,
-    exclusions,
-  ]);
+  }, [settings.autoAppUpdates, checkForUpdates]);
 
   useEffect(() => {
     void getAutostart()
@@ -419,46 +412,6 @@ export default function App() {
     () => selectableItems.reduce((sum, scan) => sum + scan.bytes, 0),
     [selectableItems],
   );
-  const autoCleanAllowedIds = useMemo(
-    () => resolveAutoCleanIds(autoCleanCategories),
-    [autoCleanCategories],
-  );
-
-  // Slide the pill behind the active tab; the indicator width follows the label and count so
-  // it stays aligned when the language or counters change.
-  useLayoutEffect(() => {
-    const nav = tabsRef.current;
-    if (!nav) {
-      return;
-    }
-    const measure = () => {
-      const active = nav.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
-      if (!active) {
-        setTabIndicator(null);
-        return;
-      }
-      const navRect = nav.getBoundingClientRect();
-      const activeRect = active.getBoundingClientRect();
-      const next = {
-        left: activeRect.left - navRect.left - nav.clientLeft,
-        width: activeRect.width,
-      };
-      setTabIndicator((previous) =>
-        previous && previous.left === next.left && previous.width === next.width
-          ? previous
-          : next,
-      );
-    };
-    measure();
-    const observer =
-      typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
-    observer?.observe(nav);
-    window.addEventListener("resize", measure);
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener("resize", measure);
-    };
-  }, [tab, i18n.language, selectableItems.length, userScans !== null]);
 
   async function runUserScan(manual: boolean) {
     if (scanningKind !== null || jobRunning || largeState.busy || startupBusy) {
@@ -473,10 +426,13 @@ export default function App() {
       setJobError(null);
       setSystemScanError(null);
       setSystemScans(null);
+      setScanCancelled(false);
     }
     try {
-      const scans = await scanUserJunk(exclusionsRef.current);
+      const outcome = await scanUserJunk(settingsRef.current.exclusions);
+      const scans = outcome.categories;
       setUserScans(scans);
+      setScanCancelled(outcome.cancelled);
       setSelected((previous) =>
         nextSelectionAfterUserScan(previous, scans, manual ? null : systemScansRef.current),
       );
@@ -499,9 +455,12 @@ export default function App() {
     setScanningKind("system");
     setSystemScanError(null);
     setScanningCategories([]);
+    setScanCancelled(false);
     try {
-      const scans = await scanSystemJunk(exclusionsRef.current);
+      const outcome = await scanSystemJunk(settingsRef.current.exclusions);
+      const scans = outcome.categories;
       setSystemScans(scans);
+      setScanCancelled(outcome.cancelled);
       setSelected((previous) =>
         nextSelectionAfterSystemScan(previous, userScansRef.current, scans),
       );
@@ -523,6 +482,7 @@ export default function App() {
     }
     setConfirmOpen(false);
     setJobRunning(true);
+    setJobCancelling(false);
     setJobError(null);
     setCleanSummary(null);
     setRowStates((previous) => {
@@ -538,7 +498,7 @@ export default function App() {
       const summary = await cleanJunk({
         userIds,
         systemIds,
-        exclusions: exclusionsRef.current,
+        exclusions: settingsRef.current.exclusions,
         auto: false,
       });
       setCleanSummary(summary);
@@ -570,32 +530,38 @@ export default function App() {
       setJobError(asAppError(error));
     } finally {
       setJobRunning(false);
+      setJobCancelling(false);
     }
   }
 
   /**
-   * Background tick: measures user-level categories without elevation, notifies about junk when
-   * the window is hidden and — when scheduled auto-clean is on — cleans the selected safe
-   * user-level categories. System and advanced categories are never touched here.
+   * Background tick with the window alive: measures user-level categories without elevation,
+   * asks Rust for a deduplicated junk notification when the window is hidden and — when scheduled
+   * auto-clean is on — cleans the selected safe user-level categories. System and advanced
+   * categories are never touched here.
    */
   async function handleBackgroundCheck() {
     if (scanningKind !== null || jobRunning || largeState.busy || startupBusy || confirmOpen) {
       return;
     }
-    if (autoAppUpdatesRef.current) {
+    const currentSettings = settingsRef.current;
+    if (currentSettings.autoAppUpdates) {
       void checkForUpdates(false);
     }
     setScanningKind("user");
     setScanningCategories([]);
-    let scans: CategoryScan[];
+    setScanCancelled(false);
+    let outcome;
     try {
-      scans = await scanUserJunk(exclusionsRef.current);
+      outcome = await scanUserJunk(currentSettings.exclusions);
     } catch {
       setScanningKind(null);
       setScanningCategories([]);
       return;
     }
+    const scans = outcome.categories;
     setUserScans(scans);
+    setScanCancelled(outcome.cancelled);
     setSelected((previous) => nextSelectionAfterUserScan(previous, scans, systemScansRef.current));
     setRowStates({});
     setCleanSummary(null);
@@ -605,13 +571,13 @@ export default function App() {
     const totalBytes = scans.reduce((sum, scan) => sum + scan.bytes, 0);
     void setTraySize(totalBytes).catch(() => {});
 
-    // autoCleanAllowedIds already holds the user-level categories the user picked for
-    // auto-clean (including the Recycle Bin only when opted in). System and advanced
-    // categories are never part of this set.
-    const ids = autoClean ? autoCleanIdsFor(scans, autoCleanAllowedIds) : [];
+    const allowedIds = resolveAutoCleanIds(currentSettings.autoCleanCategories);
+    const ids =
+      currentSettings.autoClean && !outcome.cancelled ? autoCleanIdsFor(scans, allowedIds) : [];
     if (ids.length > 0) {
       // Claim the job slot before any further await so a user action cannot slip in between.
       setJobRunning(true);
+      setJobCancelling(false);
       setJobError(null);
       setRowStates((previous) => {
         const next = { ...previous };
@@ -623,8 +589,9 @@ export default function App() {
     }
 
     const hidden = await isWindowHidden();
-    if (totalBytes > 0 && hidden) {
-      void notify(t("app.name"), t("notifications.junkFound", { size: formatBytes(totalBytes, locale) }));
+    if (!outcome.cancelled && totalBytes > 0 && hidden) {
+      // Rust owns the dedup state (new amount / 10 % change / once per 24 hours).
+      void notifyJunk(totalBytes).catch(() => {});
     }
     if (ids.length === 0) {
       return;
@@ -633,7 +600,7 @@ export default function App() {
       const summary = await cleanJunk({
         userIds: ids,
         systemIds: [],
-        exclusions: exclusionsRef.current,
+        exclusions: settingsRef.current.exclusions,
         auto: true,
       });
       setUserScans((current) => applyCleanResults(current, summary));
@@ -653,12 +620,14 @@ export default function App() {
         void notify(
           t("app.name"),
           t("notifications.autoCleaned", { size: formatBytes(summary.freedBytes, locale) }),
+          "auto_clean",
         );
       }
     } catch (error) {
       setJobError(asAppError(error));
     } finally {
       setJobRunning(false);
+      setJobCancelling(false);
     }
   }
 
@@ -668,8 +637,8 @@ export default function App() {
     backgroundHandlerRef.current = handleBackgroundCheck;
   });
 
-  // Automatic user-level scan on startup (no UAC), or a pending tray "Scan for junk" request
-  // made while no window existed. Runs once per window mount.
+  // Automatic user-level scan on startup (no UAC), a pending tray "Scan for junk" request or a
+  // pending notification click. Runs once per window mount.
   useEffect(() => {
     if (!listenersReady || autoScanStartedRef.current) {
       return;
@@ -677,11 +646,26 @@ export default function App() {
     autoScanStartedRef.current = true;
     void (async () => {
       const forced = await takePendingCheck().catch(() => false);
-      if (forced || autoScan) {
-        void runUserScanRef.current(true);
+      await notificationActionRef.current();
+      if (forced || settingsRef.current.autoScan) {
+        setAutoScanPending(true);
       }
     })();
-  }, [autoScan, listenersReady]);
+  }, [listenersReady]);
+
+  // The other tabs report their initial load through `busy`; wait until they are idle instead of
+  // silently dropping the startup scan when it races with the Startup tab's first read.
+  useEffect(() => {
+    if (!autoScanPending) {
+      return;
+    }
+    if (scanningKind !== null || jobRunning || largeState.busy || startupBusy) {
+      return;
+    }
+    setAutoScanPending(false);
+    void runUserScan(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoScanPending, scanningKind, jobRunning, largeState.busy, startupBusy]);
 
   const toggle = useCallback(
     (id: string) => {
@@ -721,81 +705,55 @@ export default function App() {
     [jobRunning],
   );
 
-  const onAutoScanChange = useCallback((enabled: boolean) => {
-    setAutoScan(enabled);
-    writeAutoScanSetting(enabled);
-  }, []);
-
-  const onAutoAppUpdatesChange = useCallback((enabled: boolean) => {
-    setAutoAppUpdates(enabled);
-    writeAutoAppUpdatesSetting(enabled);
-  }, []);
-
-  const onBackgroundChecksChange = useCallback((enabled: boolean) => {
-    setBackgroundChecksState(enabled);
-    writeBackgroundChecksSetting(enabled);
-  }, []);
-
-  const onBackgroundIntervalChange = useCallback((hours: number) => {
-    setBackgroundIntervalHours(normalizeBackgroundInterval(hours));
-    writeBackgroundIntervalHours(hours);
-  }, []);
-
-  const onAutoCleanChange = useCallback((enabled: boolean) => {
-    setAutoClean(enabled);
-    writeAutoCleanSetting(enabled);
-  }, []);
-
-  const onAutoCleanCategoriesChange = useCallback((ids: string[]) => {
-    const next = resolveAutoCleanIds(ids);
-    setAutoCleanCategories(next);
-    writeAutoCleanCategories(next);
-  }, []);
-
-  const onAutostartChange = useCallback(
-    (enabled: boolean) => {
-      void setAutostart(enabled, startMinimized)
-        .then(() => setAutostartState(enabled))
-        .catch((error) => setJobError(asAppError(error)));
+  const onSettingsChange = useCallback(
+    (patch: Partial<Settings>) => {
+      if (
+        patch.startMinimized !== undefined &&
+        autostart &&
+        patch.startMinimized !== settingsRef.current.startMinimized
+      ) {
+        void setAutostart(true, patch.startMinimized).catch((error) =>
+          setJobError(asAppError(error)),
+        );
+      }
+      updateSettings(patch);
     },
-    [startMinimized],
+    [autostart, updateSettings],
   );
 
-  const onStartMinimizedChange = useCallback(
-    (enabled: boolean) => {
-      setStartMinimized(enabled);
-      writeStartMinimizedSetting(enabled);
-      if (autostart) {
-        void setAutostart(true, enabled).catch((error) => setJobError(asAppError(error)));
-      }
+  const onAutostartChange = useCallback((enabled: boolean) => {
+    void setAutostart(enabled, settingsRef.current.startMinimized)
+      .then(() => setAutostartState(enabled))
+      .catch((error) => setJobError(asAppError(error)));
+  }, []);
+
+  const onAddExclusion = useCallback(
+    (path: string) => {
+      const normalized = normalizeExclusionPath(path) ?? path;
+      updateSettings((current) =>
+        current.exclusions.includes(normalized)
+          ? {}
+          : { exclusions: [...current.exclusions, normalized] },
+      );
     },
-    [autostart],
+    [updateSettings],
   );
 
-  const onAddExclusion = useCallback((path: string) => {
-    setExclusions((previous) => {
-      if (previous.includes(path)) {
-        return previous;
-      }
-      const next = [...previous, path];
-      writeExclusions(next);
-      return next;
-    });
-  }, []);
+  const onRemoveExclusion = useCallback(
+    (path: string) => {
+      updateSettings((current) => ({
+        exclusions: current.exclusions.filter((item) => item !== path),
+      }));
+    },
+    [updateSettings],
+  );
 
-  const onRemoveExclusion = useCallback((path: string) => {
-    setExclusions((previous) => {
-      const next = previous.filter((item) => item !== path);
-      writeExclusions(next);
-      return next;
-    });
-  }, []);
-
-  const onThresholdChange = useCallback((mb: number) => {
-    const next = normalizeLargeThreshold(mb);
-    setLargeThresholdMb(next);
-    writeLargeThresholdMb(next);
-  }, []);
+  const onThresholdChange = useCallback(
+    (mb: number) => {
+      updateSettings({ largeFileThresholdMb: normalizeLargeThreshold(mb) });
+    },
+    [updateSettings],
+  );
 
   const onLargeBusyChange = useCallback((busyNow: boolean, scanningNow: boolean) => {
     setLargeState((previous) =>
@@ -816,7 +774,7 @@ export default function App() {
   const onCopyDiagnostics = useCallback(async () => {
     const text = buildDiagnostics({
       appVersion,
-      language: languageSetting,
+      language: settings.language,
       platform: typeof navigator !== "undefined" ? navigator.userAgent : "",
       logs,
     });
@@ -826,32 +784,38 @@ export default function App() {
     } catch (error) {
       setJobError(asAppError(error));
     }
-  }, [appVersion, languageSetting, logs, pushToast, t]);
+  }, [appVersion, logs, pushToast, settings.language, t]);
 
   const onOpen = useCallback((url: string) => {
     void openUrl(url).catch((error) => setJobError(asAppError(error)));
   }, []);
 
-  const onLanguage = useCallback((value: string) => {
-    const setting = normalizeLanguageSetting(value);
-    setLanguageSetting(setting);
-    applyLanguageSetting(setting);
-  }, []);
-
-  const onTheme = useCallback((value: ThemeSetting) => {
-    setThemeSetting(value);
-    applyThemeSetting(value, true);
-  }, []);
-
   const onCloseSettings = useCallback(() => setSettingsOpen(false), []);
 
-  const update = updater.state;
-  const notifiedUpdateRef = useRef<string | null>(null);
+  const onCancelScan = useCallback(() => {
+    void cancelScan().catch((error) => setScanError(asAppError(error)));
+  }, []);
 
-  // Notify about a new Rinse version when the window is hidden in the tray.
+  const onCancelClean = useCallback(() => {
+    if (!jobRunning) {
+      return;
+    }
+    setJobCancelling(true);
+    void cancelClean().catch((error) => {
+      setJobCancelling(false);
+      setJobError(asAppError(error));
+    });
+  }, [jobRunning]);
+
+  const onCancelLargeScan = useCallback(() => {
+    void cancelLargeScan().catch((error) => setJobError(asAppError(error)));
+  }, []);
+
+  // Notify about a new Rinse version when the window is hidden in the tray. The Rust notification
+  // handler brings the window up and opens "What's new" when the toast is clicked.
   useEffect(() => {
-    const version = update.version;
-    if (update.status !== "available" || !version || notifiedUpdateRef.current === version) {
+    const version = updater.state.version;
+    if (updater.state.status !== "available" || !version || notifiedUpdateRef.current === version) {
       return;
     }
     notifiedUpdateRef.current = version;
@@ -859,15 +823,11 @@ export default function App() {
       if (!(await isWindowHidden())) {
         return;
       }
-      void notify(t("app.name"), t("notifications.updaterAvailable", { version }));
+      void notify(t("app.name"), t("notifications.updaterAvailable", { version }), "updater");
     })();
-  }, [update.status, update.version, t]);
+  }, [updater.state.status, updater.state.version, t]);
 
-  const showUpdateBanner =
-    update.status === "available" ||
-    update.status === "downloading" ||
-    update.status === "installing" ||
-    (update.status === "error" && update.manual === true);
+  const update = updater.state;
   const updateBusy =
     update.status === "checking" || update.status === "downloading" || update.status === "installing";
   const dismissUpdate = updater.dismiss;
@@ -889,594 +849,130 @@ export default function App() {
     !scanning;
   const userScanningFirstTime = scanningKind === "user" && userScans === null;
 
-  let primaryButton: ReactNode;
-  if (tab === "clean") {
-    primaryButton = (
-      <button
-        type="button"
-        className="btn btn-primary"
-        onClick={() => void runUserScan(true)}
-        disabled={anyBusy}
-      >
-        <svg
-          className={scanningKind === "user" ? "btn-icon-spin" : undefined}
-          viewBox="0 0 24 24"
-          width="16"
-          height="16"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M21 12a9 9 0 1 1-2.64-6.36" />
-          <path d="M21 3v6h-6" />
-        </svg>
-        {scanningKind === "user" ? t("actions.checking") : t("actions.check")}
-      </button>
-    );
-  } else if (tab === "large") {
-    primaryButton = (
-      <button
-        type="button"
-        className="btn btn-primary"
-        onClick={() => largeRef.current?.startScan()}
-        disabled={anyBusy}
-      >
-        {largeState.scanning ? (
-          // A spinning magnifier looks odd: swap the icon for a plain spinner while searching.
-          <span className="btn-spinner" aria-hidden="true" />
-        ) : (
-          <svg
-            viewBox="0 0 24 24"
-            width="16"
-            height="16"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <circle cx="11" cy="11" r="7" />
-            <path d="m20 20-3.5-3.5" />
-          </svg>
-        )}
-        {largeState.scanning ? t("actions.finding") : t("actions.findFiles")}
-      </button>
-    );
-  } else {
-    primaryButton = (
-      <button
-        type="button"
-        className="btn btn-primary"
-        onClick={() => startupRef.current?.refresh()}
-        disabled={anyBusy}
-      >
-        <svg
-          viewBox="0 0 24 24"
-          width="16"
-          height="16"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M21 12a9 9 0 1 1-2.64-6.36" />
-          <path d="M21 3v6h-6" />
-        </svg>
-        {t("actions.refresh")}
-      </button>
-    );
-  }
-
-  const failedCleanResults =
-    cleanSummary?.results.filter((result) => result.status === "failed") ?? [];
-
   const bottomLinks = (
-    <>
-      <button
-        type="button"
-        className="bar-link"
-        onClick={() => setLogOpen((open) => !open)}
-        aria-expanded={logOpen}
-        aria-controls={logOpen ? "log-panel" : undefined}
-      >
-        <svg
-          viewBox="0 0 24 24"
-          width="14"
-          height="14"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-          <path d="M14 2v6h6" />
-          <path d="M8 13h8" />
-          <path d="M8 17h5" />
-        </svg>
-        {t("log.title")}
-      </button>
-      <button
-        type="button"
-        className="bar-link"
-        onClick={() => void onCopyDiagnostics()}
-        title={t("log.copyDiagnostics")}
-        aria-label={t("log.copyDiagnostics")}
-      >
-        <svg
-          viewBox="0 0 24 24"
-          width="14"
-          height="14"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
-        </svg>
-        {t("actions.diagnostics")}
-      </button>
-    </>
+    <BottomLinks
+      logOpen={logOpen}
+      onToggleLog={() => setLogOpen((open) => !open)}
+      onCopyDiagnostics={() => void onCopyDiagnostics()}
+    />
   );
 
   return (
     <div className="app">
-      <header className="header">
-        <div className="brand">
-          <div className="brand-icon" aria-hidden="true">
-            <LogoMark width={26} height={23} />
-          </div>
-          <div>
-            <h1>{t("app.name")}</h1>
-            <p>{t("app.tagline")}</p>
-          </div>
-        </div>
-        <div className="header-actions">
-          <button
-            type="button"
-            className="btn btn-secondary btn-icon"
-            onClick={() => setHistoryOpen(true)}
-            aria-label={t("history.open")}
-            title={t("history.open")}
-            aria-haspopup="dialog"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              width="16"
-              height="16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <circle cx="12" cy="12" r="9" />
-              <path d="M12 7v5l3 2" />
-            </svg>
-          </button>
-          <button
-            type="button"
-            className="btn btn-secondary btn-icon"
-            onClick={() => setSettingsOpen(true)}
-            aria-label={t("settings.open")}
-            title={t("settings.open")}
-            aria-haspopup="dialog"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              width="16"
-              height="16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <circle cx="12" cy="12" r="3" />
-              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-            </svg>
-          </button>
-          {primaryButton}
-        </div>
-      </header>
+      <AppHeader
+        tab={tab}
+        scanningKind={scanningKind}
+        jobRunning={jobRunning}
+        jobCancelling={jobCancelling}
+        largeScanning={largeState.scanning}
+        busy={anyBusy}
+        onOpenHistory={() => setHistoryOpen(true)}
+        onOpenSettings={() => setSettingsOpen(true)}
+        onCheck={() => void runUserScan(true)}
+        onFindFiles={() => largeRef.current?.startScan()}
+        onRefreshStartup={() => startupRef.current?.refresh()}
+        onCancelScan={onCancelScan}
+        onCancelClean={onCancelClean}
+        onCancelLargeScan={onCancelLargeScan}
+      />
 
-      <div className="banners">
-        {showUpdateBanner ? (
-          <div
-            className={`banner ${update.status === "error" ? "banner-warn" : "banner-info"}`}
-            role="status"
-          >
-            <div className="banner-text">
-              {update.status === "available" ? (
-                <strong>{t("updater.available", { version: update.version ?? "" })}</strong>
-              ) : null}
-              {update.status === "downloading" ? (
-                <span>
-                  {typeof update.percent === "number"
-                    ? t("updater.downloading", {
-                        version: update.version ?? "",
-                        percent: update.percent,
-                      })
-                    : t("updater.downloadingIndeterminate", { version: update.version ?? "" })}
-                </span>
-              ) : null}
-              {update.status === "installing" ? <span>{t("updater.installing")}</span> : null}
-              {update.status === "error" ? <span>{t("updater.checkFailed")}</span> : null}
-            </div>
-            <div className="banner-actions">
-              {update.status === "available" ? (
-                <>
-                  {update.notes ? (
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => setNotesOpen(true)}
-                    >
-                      {t("updater.whatsNew")}
-                    </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    onClick={() => void updater.installUpdate()}
-                  >
-                    {t("actions.installAndRestart")}
-                  </button>
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={updater.dismiss}>
-                    {t("actions.later")}
-                  </button>
-                </>
-              ) : null}
-              {update.status === "error" ? (
-                <>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => onOpen(`${REPO_URL}/releases`)}
-                  >
-                    {t("actions.openReleases")}
-                  </button>
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={updater.dismiss}>
-                    {t("actions.later")}
-                  </button>
-                </>
-              ) : null}
-              {update.status === "downloading" && typeof update.percent === "number" ? (
-                <div className="bar banner-bar">
-                  <div className="bar-fill" style={{ width: `${update.percent}%` }} />
-                </div>
-              ) : null}
-            </div>
-          </div>
-        ) : null}
+      <Banners
+        update={update}
+        onShowNotes={() => setNotesOpen(true)}
+        onInstallUpdate={() => void updater.installUpdate()}
+        onDismissUpdate={updater.dismiss}
+        onOpenReleases={() => onOpen(`${REPO_URL}/releases`)}
+        scanCancelled={scanCancelled}
+        scanError={scanError}
+        onDismissScanError={() => setScanError(null)}
+        systemScanError={systemScanError}
+        onDismissSystemScanError={() => setSystemScanError(null)}
+        jobError={jobError}
+        onDismissJobError={() => setJobError(null)}
+        cleanSummary={cleanSummary}
+        onDismissCleanSummary={() => setCleanSummary(null)}
+      />
 
-        {scanError ? (
-          <div className="banner banner-bad" role="alert">
-            <div className="banner-text">
-              <ErrorText error={scanError} showDetail />
-            </div>
-            <DismissButton onClick={() => setScanError(null)} />
-          </div>
-        ) : null}
+      <TabsBar
+        tab={tab}
+        cleanCount={userScans !== null ? selectableItems.length : null}
+        onTabChange={setTab}
+      />
 
-        {systemScanError ? (
-          <div className="banner banner-bad" role="alert">
-            <div className="banner-text">
-              <ErrorText error={systemScanError} showDetail />
-            </div>
-            <DismissButton onClick={() => setSystemScanError(null)} />
-          </div>
-        ) : null}
-
-        {jobError ? (
-          <div className="banner banner-bad" role="alert">
-            <div className="banner-text">
-              <ErrorText error={jobError} showDetail />
-            </div>
-            <DismissButton onClick={() => setJobError(null)} />
-          </div>
-        ) : null}
-
-        {cleanSummary && failedCleanResults.length > 0 ? (
-          <div className="banner banner-warn" role="alert">
-            <div className="banner-text">
-              {cleanSummary.freedBytes > 0 ? (
-                <span>{t("clean.freedBanner", { size: formatBytes(cleanSummary.freedBytes, locale) })}</span>
-              ) : null}
-              <ul className="failure-list">
-                {failedCleanResults.map((result) => (
-                  <li key={result.id}>
-                    <strong>{t(`categories.${result.id}.name`)}</strong>
-                    {result.error ? (
-                      <>
-                        {" "}
-                        <ErrorText error={result.error} showDetail />
-                      </>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <DismissButton onClick={() => setCleanSummary(null)} />
-          </div>
-        ) : null}
-      </div>
-
-      <div className="tabsbar">
-        <nav className="tabs" role="tablist" aria-label={t("app.name")} ref={tabsRef}>
-          {tabIndicator && tabIndicator.width > 0 ? (
-            <span
-              className="tab-indicator"
-              aria-hidden="true"
-              style={{
-                width: tabIndicator.width,
-                transform: `translateX(${tabIndicator.left}px)`,
-              }}
-            />
-          ) : null}
-          <button
-            type="button"
-            role="tab"
-            id="tab-clean"
-            aria-selected={tab === "clean"}
-            aria-controls="items-panel"
-            className={tab === "clean" ? "tab tab-active" : "tab"}
-            onClick={() => setTab("clean")}
-          >
-            {t("tabs.clean")}
-            {userScans !== null ? (
-              <span className="tab-count" key={selectableItems.length}>
-                {selectableItems.length}
-              </span>
-            ) : null}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            id="tab-large"
-            aria-selected={tab === "large"}
-            aria-controls="items-panel"
-            className={tab === "large" ? "tab tab-active" : "tab"}
-            onClick={() => setTab("large")}
-          >
-            {t("tabs.large")}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            id="tab-startup"
-            aria-selected={tab === "startup"}
-            aria-controls="items-panel"
-            className={tab === "startup" ? "tab tab-active" : "tab"}
-            onClick={() => setTab("startup")}
-          >
-            {t("tabs.startup")}
-          </button>
-        </nav>
-      </div>
-
-      <main
-        className="content"
-        id="items-panel"
-        role="tabpanel"
-        aria-labelledby={
-          tab === "clean" ? "tab-clean" : tab === "large" ? "tab-large" : "tab-startup"
+      <ItemsPanel
+        tab={tab}
+        userScans={userScans}
+        systemScans={systemScans}
+        scanningKind={scanningKind}
+        scanningCategories={scanningCategories}
+        selected={selected}
+        rowStates={rowStates}
+        busy={anyBusy || confirmOpen}
+        userScanningFirstTime={userScanningFirstTime}
+        hasRowActivity={hasRowActivity}
+        allClean={allClean}
+        onUserScan={() => void runUserScan(true)}
+        onScanSystem={() => void runSystemScan()}
+        onToggle={toggle}
+        onToggleMany={toggleMany}
+        actionBar={
+          <ActionBar
+            scanExists={userScans !== null}
+            selectableCount={selectableItems.length}
+            selectableBytes={selectableBytes}
+            selectedCount={selectedItems.length}
+            selectedBytes={selectedBytes}
+            logOpen={logOpen}
+            onToggleLog={() => setLogOpen((open) => !open)}
+            onCopyDiagnostics={() => void onCopyDiagnostics()}
+            jobRunning={jobRunning}
+            jobCancelling={jobCancelling}
+            busy={anyBusy}
+            onClean={() => setConfirmOpen(true)}
+            onCancelClean={onCancelClean}
+          />
         }
-      >
-        <div className="tabpanel" hidden={tab !== "clean"}>
-          <div className="tabpanel-scroll">
-            {userScanningFirstTime ? (
-              <div className="state-card">
-                <div className="spinner" aria-hidden="true" />
-                <div className="state-title">{t("clean.scanning")}</div>
-                <ul className="scanning-list">
-                  {scanningCategories.map((id) => (
-                    <li key={id}>
-                      {t("clean.scanningCategory", { category: t(`categories.${id}.name`) })}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : !userScans ? (
-              <div className="state-card">
-                <div className="state-icon" aria-hidden="true">
-                  ✦
-                </div>
-                <div className="state-title">{t("clean.beforeTitle")}</div>
-                <p className="state-hint">{t("clean.beforeHint")}</p>
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  onClick={() => void runUserScan(true)}
-                  disabled={anyBusy}
-                >
-                  {t("actions.check")}
-                </button>
-              </div>
-            ) : allClean ? (
-              <div className="state-card">
-                <div className="state-icon state-icon-good" aria-hidden="true">
-                  ✓
-                </div>
-                <div className="state-title">{t("clean.cleanTitle")}</div>
-                <p className="state-hint">{t("clean.cleanHint")}</p>
-              </div>
-            ) : (
-              <CleanTable
-                userScans={userScans}
-                systemScans={systemScans}
-                scanningKind={scanningKind}
-                scanningCategories={scanningCategories}
-                selected={selected}
-                rowStates={rowStates}
-                busy={anyBusy || confirmOpen}
-                onToggle={toggle}
-                onToggleMany={toggleMany}
-                onScanSystem={() => void runSystemScan()}
-              />
-            )}
-          </div>
-
-          <div className="actionbar">
-            <div className="actionbar-left">
-              <div className="actionbar-info">
-                {userScans !== null ? (
-                  <span>
-                    {t("clean.foundSummary", {
-                      count: formatCount(selectableItems.length, locale),
-                      size: formatBytes(selectableBytes, locale),
-                    })}
-                  </span>
-                ) : null}
-                {selectedItems.length > 0 ? (
-                  <span className="selected-count" key={`${selectedItems.length}:${selectedBytes}`}>
-                    {t("clean.selectedSummary", {
-                      count: formatCount(selectedItems.length, locale),
-                      size: formatBytes(selectedBytes, locale),
-                    })}
-                  </span>
-                ) : null}
-              </div>
-              <div className="actionbar-links">{bottomLinks}</div>
-            </div>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => setConfirmOpen(true)}
-              disabled={selectedItems.length === 0 || anyBusy}
-            >
-              <svg
-                viewBox="0 0 24 24"
-                width="16"
-                height="16"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M4 7h16" />
-                <path d="M9 7V4h6v3" />
-                <path d="M6 7l1 13h10l1-13" />
-              </svg>
-              {jobRunning
-                ? t("actions.cleaning")
-                : selectedItems.length > 0
-                  ? t("actions.cleanCount", { count: formatCount(selectedItems.length, locale) })
-                  : t("actions.clean")}
-            </button>
-          </div>
-        </div>
-
-        <div className="tabpanel" hidden={tab !== "large"}>
+        largeTab={
           <LargeFilesTab
             ref={largeRef}
-            thresholdMb={largeThresholdMb}
-            exclusions={exclusions}
+            thresholdMb={settings.largeFileThresholdMb}
+            exclusions={settings.exclusions}
             busy={busy}
             onThresholdChange={onThresholdChange}
             onBusyChange={onLargeBusyChange}
             links={bottomLinks}
             onToast={pushToast}
           />
-        </div>
-
-        <div className="tabpanel" hidden={tab !== "startup"}>
+        }
+        startupTab={
           <StartupTab
             ref={startupRef}
             busy={busy}
             onBusyChange={onStartupBusyChange}
             links={bottomLinks}
           />
-        </div>
-      </main>
+        }
+      />
 
-      {logOpen ? (
-        <section className="logdrawer" aria-label={t("log.title")}>
-          <div className="logdrawer-head">
-            <span className="logdrawer-title">
-              {t("log.title")}
-              {logs.length > 0 ? ` (${logs.length})` : ""}
-            </span>
-            <div className="logdrawer-actions">
-              <button type="button" className="link-btn" onClick={onOpenLogsFolder}>
-                {t("log.openFolder")}
-              </button>
-            </div>
-          </div>
-          <div className="logpanel" id="log-panel" role="log" aria-live="polite">
-            {logs.length === 0 ? (
-              <div className="muted">{t("log.empty")}</div>
-            ) : (
-              logs.map((line, index) => (
-                <div className="logline" key={`${index}-${line.slice(0, 16)}`}>
-                  {line}
-                </div>
-              ))
-            )}
-            <div ref={logEndRef} />
-          </div>
-        </section>
-      ) : null}
+      {logOpen ? <LogDrawer logs={logs} onOpenLogsFolder={onOpenLogsFolder} /> : null}
 
       <div className="bottombar">
-        <footer className="footer">
-          <div className="footer-left">
-            <span className="footer-version">
-              {appVersion ? t("footer.version", { version: appVersion }) : ""}
-            </span>
-            <button type="button" className="link-btn" onClick={() => setAboutOpen(true)}>
-              {t("footer.about")}
-            </button>
-          </div>
-          <div className="footer-right">
-            <button
-              type="button"
-              className="link-btn"
-              onClick={() => void updater.checkForUpdates(true)}
-              disabled={updateBusy}
-            >
-              {update.status === "checking" ? t("updater.checking") : t("footer.checkAppUpdates")}
-            </button>
-          </div>
-        </footer>
+        <AppFooter
+          appVersion={appVersion}
+          onOpenAbout={() => setAboutOpen(true)}
+          updateStatus={update.status}
+          updateBusy={updateBusy}
+          onCheckAppUpdates={() => void updater.checkForUpdates(true)}
+        />
       </div>
 
       <SettingsDialog
         open={settingsOpen}
-        theme={themeSetting}
-        language={languageSetting}
-        autoScan={autoScan}
-        autoAppUpdates={autoAppUpdates}
-        backgroundChecks={backgroundChecks}
-        backgroundIntervalHours={backgroundIntervalHours}
-        autoClean={autoClean}
-        autoCleanCategories={autoCleanCategories}
+        settings={settings}
         autostart={autostart}
-        startMinimized={startMinimized}
-        exclusions={exclusions}
-        onThemeChange={onTheme}
-        onLanguageChange={onLanguage}
-        onAutoScanChange={onAutoScanChange}
-        onAutoAppUpdatesChange={onAutoAppUpdatesChange}
-        onBackgroundChecksChange={onBackgroundChecksChange}
-        onBackgroundIntervalChange={onBackgroundIntervalChange}
-        onAutoCleanChange={onAutoCleanChange}
-        onAutoCleanCategoriesChange={onAutoCleanCategoriesChange}
+        onSettingsChange={onSettingsChange}
+        onReplaceSettings={replaceSettings}
         onAutostartChange={onAutostartChange}
-        onStartMinimizedChange={onStartMinimizedChange}
         onAddExclusion={onAddExclusion}
         onRemoveExclusion={onRemoveExclusion}
         onClose={onCloseSettings}

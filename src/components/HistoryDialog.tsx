@@ -80,8 +80,13 @@ export function HistoryDialog({ open, onClose }: HistoryDialogProps) {
                 ) : null}
                 <span className="history-time">{formatTimestamp(entry.timestamp, locale)}</span>
               </div>
-              <span className={entry.kind === "auto_clean" ? "pill pill-good" : "pill pill-muted"}>
-                {t(`history.kind.${entry.kind}`)}
+              <span className="history-tags">
+                {entry.cancelled ? (
+                  <span className="pill pill-warn">{t("history.cancelled")}</span>
+                ) : null}
+                <span className={entry.kind === "auto_clean" ? "pill pill-good" : "pill pill-muted"}>
+                  {t(`history.kind.${entry.kind}`)}
+                </span>
               </span>
             </li>
           ))}

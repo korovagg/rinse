@@ -136,10 +136,17 @@ describe("CleanTable", () => {
     expect(props.onScanSystem).toHaveBeenCalledTimes(1);
   });
 
-  it("shows cleaning progress, results and errors per row", () => {
+  it("shows cleaning progress, results, cancellation and errors per row", () => {
     const rowStates: Record<string, RowState> = {
       user_temp: {
-        result: { id: "user_temp", status: "done", freedBytes: 2048, deletedFiles: 4, skippedFiles: 0, error: null },
+        result: {
+          id: "user_temp",
+          status: "done",
+          freedBytes: 2048,
+          deletedFiles: 4,
+          skippedFiles: 0,
+          error: null,
+        },
       },
       recycle_bin: {
         result: {
@@ -151,7 +158,16 @@ describe("CleanTable", () => {
           error: { code: "recycle_bin_failed" },
         },
       },
-      browser_cache: { phase: "cleaning" },
+      browser_cache: {
+        result: {
+          id: "browser_cache",
+          status: "cancelled",
+          freedBytes: 0,
+          deletedFiles: 0,
+          skippedFiles: 0,
+          error: null,
+        },
+      },
     };
     renderTable({
       rowStates,
@@ -163,7 +179,14 @@ describe("CleanTable", () => {
     expect(screen.getByText("Cleaned · 2 KB")).toBeInTheDocument();
     expect(screen.getByText("Failed")).toBeInTheDocument();
     expect(screen.getByText("Could not empty the Recycle Bin.")).toBeInTheDocument();
-    expect(screen.getByText("Cleaning…")).toBeInTheDocument();
+    expect(screen.getByText("Cancelled")).toBeInTheDocument();
     expect(screen.getByText("Scanning…")).toBeInTheDocument();
+  });
+
+  it("shows an active cleaning progress row", () => {
+    renderTable({
+      rowStates: { browser_cache: { phase: "cleaning" } },
+    });
+    expect(screen.getByText("Cleaning…")).toBeInTheDocument();
   });
 });

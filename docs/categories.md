@@ -66,9 +66,13 @@ skipped and counted as skipped.
 - Locked or access-denied files are skipped and counted; Rinse never terminates processes or
   force-unlocks files.
 - Read-only files are made writable and deleted on a second attempt.
+- Cancellation is checked between categories and between files; the current file operation
+  completes and unfinished categories are reported as `cancelled` instead of `done`.
 - `freed_bytes` is the sum of the sizes of files that were actually deleted. For the Recycle Bin
   it is the change in the bin's reported size, for hibernation the size of the removed
-  `hiberfil.sys`, and for restore points the change in shadow storage usage.
+  `hiberfil.sys`, and for restore points the change in shadow storage usage. Special categories
+  are never interrupted once started, so their result is always complete; file categories
+  cancelled part-way report only the bytes actually freed before cancellation.
 
 ## Adding or changing a category
 
