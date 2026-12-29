@@ -1,6 +1,6 @@
 [package]
 name = "rinse-core"
-version = "0.2.0"
+version = "0.3.0"
 description = "Core logic of Rinse: cleanup categories, large file search, startup entries"
 authors = ["Korowin"]
 license = "MIT"
