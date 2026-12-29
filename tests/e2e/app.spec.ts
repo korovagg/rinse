@@ -221,11 +221,7 @@ test("cancels user and system scans and shows partial results", async ({ page })
   await expect
     .poll(async () => (await calls(page)).some((call) => call.cmd === "scan_system_junk"))
     .toBe(true);
-  await emit(page, "scan-progress", {
-    category: "windows_temp",
-    state: "started",
-    error: null,
-  });
+  // Cancel immediately, before the helper reports any progress (the UAC prompt is still open).
   await page.getByRole("button", { name: "Cancel scan" }).first().click();
   await expect
     .poll(async () => (await calls(page)).filter((call) => call.cmd === "cancel_scan").length)

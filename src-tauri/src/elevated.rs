@@ -5,6 +5,7 @@
 //! identifiers — never filesystem paths to delete. While a scan or clean job runs, the UI can send
 //! a `cancel` control message over the same pipe.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -25,22 +26,48 @@ const HRESULT_CANCELLED: i32 = 0x8007_04C7u32 as i32;
 const PIPE_PREFIX: &str = r"\\.\pipe\rinse-helper-";
 
 /// Holds the control channel to the currently running elevated helper, so cancel commands can
-/// reach it while it executes a scan or clean job.
+/// reach it while it executes a scan or clean job. A cancel requested before the helper has
+/// connected (for example while the UAC prompt is still open) is kept as a pending flag and
+/// delivered as soon as the control channel is installed.
 #[derive(Default)]
 pub struct HelperControlState {
     sender: Mutex<Option<UnboundedSender<HelperControl>>>,
+    pending_cancel: AtomicBool,
 }
 
 impl HelperControlState {
     pub fn send(&self, control: HelperControl) {
-        if let Some(sender) = lock(&self.sender).as_ref() {
-            let _ = sender.send(control);
+        let sender = lock(&self.sender);
+        match sender.as_ref() {
+            Some(sender) => {
+                let _ = sender.send(control);
+            }
+            None => {
+                if matches!(control, HelperControl::Cancel) {
+                    self.pending_cancel.store(true, Ordering::SeqCst);
+                }
+            }
         }
     }
 
-    fn install(&self, sender: UnboundedSender<HelperControl>) -> ControlSenderGuard<'_> {
-        *lock(&self.sender) = Some(sender);
-        ControlSenderGuard { state: self }
+    /// Clears a pending cancel left over from an earlier operation when a new helper-backed
+    /// command starts (or a startup toggle is requested).
+    pub fn reset_pending_cancel(&self) {
+        self.pending_cancel.store(false, Ordering::SeqCst);
+    }
+
+    /// Installs the control channel for one helper call. Returns the guard and whether a cancel
+    /// was already requested before the helper connected; in that case the control message is
+    /// queued immediately after the request (and the request itself is marked cancelled so the
+    /// helper starts with its flags set and does no work).
+    fn install(&self, sender: UnboundedSender<HelperControl>) -> (ControlSenderGuard<'_>, bool) {
+        let mut slot = lock(&self.sender);
+        *slot = Some(sender.clone());
+        let pending = self.pending_cancel.swap(false, Ordering::SeqCst);
+        if pending {
+            let _ = sender.send(HelperControl::Cancel);
+        }
+        (ControlSenderGuard { state: self }, pending)
     }
 }
 
@@ -168,7 +195,7 @@ async fn write_loop(
 /// replies with a terminal message (or an error). While the helper runs, control messages can be
 /// sent over the same pipe through `control`.
 async fn call_helper<F>(
-    request: HelperRequest,
+    mut request: HelperRequest,
     control: Option<&HelperControlState>,
     mut on_message: F,
 ) -> AppResult<HelperMessage>
@@ -221,6 +248,19 @@ where
     }
 
     let (read_half, write_half) = tokio::io::split(server);
+    let (control_tx, control_rx) = tokio::sync::mpsc::unbounded_channel();
+    let (control_guard, pending_cancel) = if let Some(state) = control {
+        let (guard, pending) = state.install(control_tx);
+        (Some(guard), pending)
+    } else {
+        drop(control_tx);
+        (None, false)
+    };
+    if pending_cancel {
+        // Cancellation arrived before the helper connected: include it in the request so the
+        // helper starts with its cancel flags already set and does no work.
+        request.mark_cancelled();
+    }
     let mut line = serde_json::to_string(&request).map_err(|err| {
         AppError::with_detail(
             ErrorCode::Internal,
@@ -228,9 +268,6 @@ where
         )
     })?;
     line.push('\n');
-
-    let (control_tx, control_rx) = tokio::sync::mpsc::unbounded_channel();
-    let control_guard = control.map(|state| state.install(control_tx));
     let writer = tokio::spawn(write_loop(write_half, line, control_rx));
 
     let result = async {
@@ -277,7 +314,10 @@ pub async fn scan_system(
     on_message: impl FnMut(HelperMessage),
 ) -> AppResult<ScanOutcome> {
     let reply = call_helper(
-        HelperRequest::ScanSystem { exclusions },
+        HelperRequest::ScanSystem {
+            exclusions,
+            cancelled: false,
+        },
         Some(control),
         on_message,
     )
@@ -302,7 +342,11 @@ pub async fn clean_system(
     on_message: impl FnMut(HelperMessage),
 ) -> AppResult<CleanSummary> {
     let reply = call_helper(
-        HelperRequest::CleanSystem { ids, exclusions },
+        HelperRequest::CleanSystem {
+            ids,
+            exclusions,
+            cancelled: false,
+        },
         Some(control),
         on_message,
     )
@@ -483,8 +527,13 @@ async fn helper_session(pipe_name: &str) -> AppResult<()> {
         AppError::with_detail(ErrorCode::InvalidRequest, "invalid helper request")
     })?;
 
-    // Control messages (`cancel`) can arrive on the same pipe while the job runs.
+    // Control messages (`cancel`) can arrive on the same pipe while the job runs. A request
+    // marked cancelled means cancel was requested before the helper connected: start with the
+    // flags already set so no category is measured or cleaned.
     let flags = ControlFlags::default();
+    if request.is_cancelled() {
+        flags.cancel_all();
+    }
     let reader_flags = flags.clone();
     let control_reader = tokio::spawn(async move {
         let mut buffer = String::new();
@@ -518,7 +567,7 @@ async fn helper_session(pipe_name: &str) -> AppResult<()> {
     });
 
     match request {
-        HelperRequest::ScanSystem { exclusions } => {
+        HelperRequest::ScanSystem { exclusions, .. } => {
             let events = PipeEvents { tx: tx.clone() };
             let outcome =
                 scan::scan_system_categories(&exclusions, &scan::real_env, &flags, &|progress| {
@@ -532,7 +581,9 @@ async fn helper_session(pipe_name: &str) -> AppResult<()> {
                 },
             );
         }
-        HelperRequest::CleanSystem { ids, exclusions } => {
+        HelperRequest::CleanSystem {
+            ids, exclusions, ..
+        } => {
             let events = PipeEvents { tx: tx.clone() };
             match clean::clean_system_categories(&ids, &exclusions, &flags, &events) {
                 Ok(summary) => send_message(&tx, HelperMessage::CleanFinished { summary }),
@@ -577,4 +628,48 @@ async fn helper_session(pipe_name: &str) -> AppResult<()> {
     drop(tx);
     let _ = writer.await;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cancel_before_the_helper_connects_is_delivered_when_the_control_channel_installs() {
+        let state = HelperControlState::default();
+        state.reset_pending_cancel();
+        // No helper is connected yet (UAC prompt still open).
+        state.send(HelperControl::Cancel);
+
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let (guard, pending) = state.install(tx);
+        assert!(pending);
+        assert_eq!(rx.try_recv().ok(), Some(HelperControl::Cancel));
+        drop(guard);
+    }
+
+    #[test]
+    fn resetting_at_the_start_of_a_new_operation_discards_a_stale_pending_cancel() {
+        let state = HelperControlState::default();
+        state.send(HelperControl::Cancel);
+        state.reset_pending_cancel();
+
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let (guard, pending) = state.install(tx);
+        assert!(!pending);
+        assert!(rx.try_recv().is_err());
+        drop(guard);
+    }
+
+    #[test]
+    fn cancel_after_install_is_sent_immediately() {
+        let state = HelperControlState::default();
+        state.reset_pending_cancel();
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let (guard, pending) = state.install(tx);
+        assert!(!pending);
+        state.send(HelperControl::Cancel);
+        assert_eq!(rx.try_recv().ok(), Some(HelperControl::Cancel));
+        drop(guard);
+    }
 }

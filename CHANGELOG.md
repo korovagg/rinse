@@ -24,6 +24,7 @@ All notable changes to Rinse are documented in this file. The format follows [Ke
 ### Fixed
 
 - The disabled “Start minimized to the tray” toggle no longer shows the native checkbox on top of the switch when autostart is off: checkbox styles are scoped to tables and auto-clean lists, and the `.toggle` input explicitly hides its native appearance.
+- Cancelling a system scan or clean while the UAC prompt is still open is now remembered and applied as soon as the elevated helper connects, so the helper starts cancelled and performs no work instead of running the full operation.
 
 ## [0.2.0] - 2026-12-28
 

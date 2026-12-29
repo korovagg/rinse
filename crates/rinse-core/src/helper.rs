@@ -17,17 +17,43 @@ pub enum HelperRequest {
     ScanSystem {
         #[serde(default)]
         exclusions: Vec<String>,
+        /// True when cancellation was already requested before the helper connected (for example
+        /// while the UAC prompt was open). The helper starts with its cancel flags already set.
+        #[serde(default)]
+        cancelled: bool,
     },
     CleanSystem {
         ids: Vec<String>,
         #[serde(default)]
         exclusions: Vec<String>,
+        /// See [`HelperRequest::ScanSystem`].
+        #[serde(default)]
+        cancelled: bool,
     },
     SetStartupEnabled {
         source: StartupSource,
         name: String,
         enabled: bool,
     },
+}
+
+impl HelperRequest {
+    /// Marks a scan/clean request as already cancelled; startup requests are unaffected.
+    pub fn mark_cancelled(&mut self) {
+        match self {
+            HelperRequest::ScanSystem { cancelled, .. }
+            | HelperRequest::CleanSystem { cancelled, .. } => *cancelled = true,
+            HelperRequest::SetStartupEnabled { .. } => {}
+        }
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        match self {
+            HelperRequest::ScanSystem { cancelled, .. }
+            | HelperRequest::CleanSystem { cancelled, .. } => *cancelled,
+            HelperRequest::SetStartupEnabled { .. } => false,
+        }
+    }
 }
 
 /// Out-of-band control message sent by the UI over the helper pipe while a scan or clean job is
@@ -106,21 +132,84 @@ mod tests {
         let request = HelperRequest::CleanSystem {
             ids: vec!["windows_temp".into()],
             exclusions: vec![r"C:\Keep".into()],
+            cancelled: false,
         };
         let line = encode_line(&request).unwrap();
         assert!(!line.contains('\n'));
         match parse_request(&line).unwrap() {
-            HelperRequest::CleanSystem { ids, exclusions } => {
+            HelperRequest::CleanSystem {
+                ids,
+                exclusions,
+                cancelled,
+            } => {
                 assert_eq!(ids, vec!["windows_temp"]);
                 assert_eq!(exclusions, vec![r"C:\Keep"]);
+                assert!(!cancelled);
             }
             other => panic!("unexpected request: {other:?}"),
         }
         assert!(matches!(
-            parse_request(&encode_line(&HelperRequest::ScanSystem { exclusions: vec![] }).unwrap()),
-            Some(HelperRequest::ScanSystem { .. })
+            parse_request(
+                &encode_line(&HelperRequest::ScanSystem {
+                    exclusions: vec![],
+                    cancelled: false
+                })
+                .unwrap()
+            ),
+            Some(HelperRequest::ScanSystem {
+                cancelled: false,
+                ..
+            })
         ));
         assert!(parse_request("not json").is_none());
+    }
+
+    #[test]
+    fn cancelled_requests_round_trip_and_older_requests_still_parse() {
+        let mut scan = HelperRequest::ScanSystem {
+            exclusions: vec![],
+            cancelled: false,
+        };
+        assert!(!scan.is_cancelled());
+        scan.mark_cancelled();
+        assert!(scan.is_cancelled());
+        let parsed = parse_request(&encode_line(&scan).unwrap()).unwrap();
+        assert!(parsed.is_cancelled());
+        assert!(matches!(
+            parsed,
+            HelperRequest::ScanSystem {
+                cancelled: true,
+                ..
+            }
+        ));
+        // Requests from an older UI without the field default to not cancelled.
+        assert!(!parse_request(r#"{"method":"scan_system"}"#)
+            .unwrap()
+            .is_cancelled());
+
+        let mut clean = HelperRequest::CleanSystem {
+            ids: vec!["windows_temp".into()],
+            exclusions: vec![],
+            cancelled: false,
+        };
+        clean.mark_cancelled();
+        assert!(clean.is_cancelled());
+        let parsed = parse_request(&encode_line(&clean).unwrap()).unwrap();
+        assert!(matches!(
+            parsed,
+            HelperRequest::CleanSystem {
+                cancelled: true,
+                ..
+            }
+        ));
+
+        let mut startup = HelperRequest::SetStartupEnabled {
+            source: StartupSource::HklmRun,
+            name: "Updater".into(),
+            enabled: true,
+        };
+        startup.mark_cancelled();
+        assert!(!startup.is_cancelled());
     }
 
     #[test]

@@ -110,6 +110,9 @@ pub async fn scan_system_junk(
     helper_control: State<'_, HelperControlState>,
     exclusions: Vec<String>,
 ) -> Result<ScanOutcome, AppError> {
+    // A new helper operation starts with a clean cancel state; a cancel arriving after this point
+    // (including while UAC is still open) is kept and delivered when the helper connects.
+    helper_control.reset_pending_cancel();
     background_state.wait_for_background_tick().await;
     let _guard = state.begin_scan()?;
     tracing::info!("system category scan started (elevated helper)");
@@ -208,6 +211,9 @@ pub async fn clean_junk(
             "auto-clean cannot include system categories",
         ));
     }
+    // Reset any stale pending helper cancel before starting a new clean operation; a cancel
+    // arriving from here on is remembered even if the elevated helper has not connected yet.
+    helper_control.reset_pending_cancel();
     background_state.wait_for_background_tick().await;
     let _guard = state.begin_job()?;
     let control = state.control();
